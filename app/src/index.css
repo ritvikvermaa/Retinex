@@ -1,0 +1,108 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ------------------------------------------------------------------ *
+ * Retinex design tokens — DESIGN_SYSTEM.md + ui-ux-pro-max
+ * "Minimalism / Swiss" · Clinical Swiss direction · light theme only.
+ * Channels are space-separated RGB so Tailwind can apply <alpha-value>.
+ * ------------------------------------------------------------------ */
+:root {
+  color-scheme: light;
+
+  --c-primary: 15 61 110; /* #0F3D6E deep navy */
+  --c-primary-fg: 255 255 255;
+  --c-accent: 15 61 110; /* actions share the brand navy */
+  --c-accent-fg: 255 255 255;
+
+  --c-bg: 248 249 250; /* #F8F9FA */
+  --c-surface: 255 255 255;
+  --c-surface-2: 241 243 245;
+  --c-fg: 15 23 42;
+  --c-muted: 100 116 139;
+  --c-border: 226 232 240;
+
+  /* DR severity (0–4) */
+  --c-healthy: 44 140 116; /* #2C8C74 */
+  --c-mild: 132 178 76;
+  --c-moderate: 230 138 0; /* #E68A00 */
+  --c-severe: 201 42 42; /* #C92A2A */
+  --c-proliferative: 138 20 20;
+
+  --c-success: 44 140 116;
+  --c-warning: 230 138 0;
+  --c-danger: 201 42 42;
+
+  /* 3D eye scene */
+  --scene-bg: #eef2f6;
+  --scene-fog: #e2e8f0;
+  --scene-retina: #b5442f;
+  --scene-retina-hi: #d9694a;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: rgb(var(--c-bg));
+  color: rgb(var(--c-fg));
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply rounded-md border border-border bg-surface shadow-card;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-sm border border-transparent
+      px-3.5 py-2 text-sm font-medium transition-colors duration-200
+      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary
+      focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn bg-primary text-primary-fg hover:brightness-[1.15];
+  }
+  .btn-ghost {
+    @apply btn border-border bg-surface text-fg hover:bg-surface-2;
+  }
+  .btn-danger {
+    @apply btn bg-danger text-white hover:brightness-110;
+  }
+  .field {
+    @apply w-full rounded-sm border border-border bg-surface px-3 py-2 text-sm text-fg
+      placeholder:text-muted focus-visible:outline-none focus-visible:ring-2
+      focus-visible:ring-primary;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full border border-border bg-surface-2
+      px-2.5 py-0.5 text-xs font-medium text-fg;
+  }
+  .kbd {
+    @apply rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted;
+  }
+  .stat-label {
+    @apply text-[11px] font-medium uppercase tracking-wide text-muted;
+  }
+  .mono-id {
+    @apply font-mono text-[12px] text-muted;
+  }
+}
