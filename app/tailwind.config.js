@@ -27,6 +27,20 @@ export default {
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'Menlo', 'monospace'],
+        'instrument-serif': ['"Instrument Serif"', 'Georgia', 'serif'],
+      },
+      keyframes: {
+        fadeSlideIn: {
+          from: { opacity: '0', transform: 'translateY(20px)' },
+          to: { opacity: '1', transform: 'translateY(0)' },
+        },
+      },
+      animation: {
+        // staggered entrance used by responsive-hero-banner.tsx
+        'fade-slide-in-1': 'fadeSlideIn 0.6s ease-out 0.05s both',
+        'fade-slide-in-2': 'fadeSlideIn 0.6s ease-out 0.15s both',
+        'fade-slide-in-3': 'fadeSlideIn 0.6s ease-out 0.25s both',
+        'fade-slide-in-4': 'fadeSlideIn 0.6s ease-out 0.35s both',
       },
       borderRadius: {
         sm: '4px',

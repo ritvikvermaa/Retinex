@@ -66,53 +66,55 @@ export default function Upload() {
 
   return (
     <AppShell title="Upload Scan">
-      <p className="text-sm text-muted">
-        Select a patient, then drop the fundus photograph for each eye. Images are quality-checked
-        before they're queued for AI analysis.
-      </p>
+      <div className="max-w-4xl">
+        <p className="max-w-prose text-sm text-muted">
+          Select a patient, then drop the fundus photograph for each eye. Images are quality-checked
+          before they're queued for AI analysis.
+        </p>
 
-      {/* patient picker */}
-      <div className="panel mt-4 p-4">
-        <label htmlFor="patient" className="stat-label">
-          Patient
-        </label>
-        <select
-          id="patient"
-          value={patientId}
-          onChange={(e) => setPatientId(e.target.value)}
-          className="field mt-1.5 max-w-md"
-        >
-          <option value="">Select a patient…</option>
-          {patients.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.last_name}, {p.first_name} — {p.mrn}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {/* two drop zones */}
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
-        {(['OD', 'OS'] as EyeT[]).map((eye) => (
-          <DropZone key={eye} eye={eye} state={state[eye]} onFiles={(f) => handleFiles(eye, f)} onClear={() => set[eye](EMPTY)} />
-        ))}
-      </div>
-
-      {blocking && (
-        <div className="panel mt-4 border-warning/40 bg-warning/5 p-3 text-sm text-warning">
-          <AlertTriangle className="mr-1.5 inline h-4 w-4" />
-          One or more images failed a quality check. You can still submit, but the model may flag the
-          scan as ungradable.
+        {/* patient picker */}
+        <div className="panel mt-5 p-4">
+          <label htmlFor="patient" className="stat-label block">
+            Patient
+          </label>
+          <select
+            id="patient"
+            value={patientId}
+            onChange={(e) => setPatientId(e.target.value)}
+            className="field mt-1.5 max-w-md"
+          >
+            <option value="">Select a patient…</option>
+            {patients.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.last_name}, {p.first_name} — {p.mrn}
+              </option>
+            ))}
+          </select>
         </div>
-      )}
 
-      <div className="mt-5 flex items-center gap-3">
-        <button type="button" className="btn-primary" disabled={!canSubmit} onClick={submit}>
-          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <UploadCloud className="h-4 w-4" />}
-          {submitting ? 'Submitting for analysis…' : 'Submit for analysis'}
-        </button>
-        {!patientId && <span className="text-xs text-muted">Select a patient to continue.</span>}
-        {patientId && !anyImage && <span className="text-xs text-muted">Add at least one image.</span>}
+        {/* two drop zones */}
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          {(['OD', 'OS'] as EyeT[]).map((eye) => (
+            <DropZone key={eye} eye={eye} state={state[eye]} onFiles={(f) => handleFiles(eye, f)} onClear={() => set[eye](EMPTY)} />
+          ))}
+        </div>
+
+        {blocking && (
+          <div className="panel mt-4 border-warning/40 bg-warning/5 p-3 text-sm text-warning">
+            <AlertTriangle className="mr-1.5 inline h-4 w-4" />
+            One or more images failed a quality check. You can still submit, but the model may flag
+            the scan as ungradable.
+          </div>
+        )}
+
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <button type="button" className="btn-primary" disabled={!canSubmit} onClick={submit}>
+            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <UploadCloud className="h-4 w-4" />}
+            {submitting ? 'Submitting for analysis…' : 'Submit for analysis'}
+          </button>
+          {!patientId && <span className="text-xs text-muted">Select a patient to continue.</span>}
+          {patientId && !anyImage && <span className="text-xs text-muted">Add at least one image.</span>}
+        </div>
       </div>
     </AppShell>
   )
@@ -159,7 +161,7 @@ function DropZone({
             setOver(false)
             onFiles(e.dataTransfer.files)
           }}
-          className={`flex w-full flex-col items-center gap-2 px-4 py-10 text-sm transition-colors ${
+          className={`flex min-h-[200px] w-full flex-col items-center justify-center gap-2 px-6 py-10 text-center text-sm transition-colors ${
             over ? 'bg-primary/5 text-primary' : 'text-muted hover:bg-surface-2'
           }`}
         >
