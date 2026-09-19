@@ -1,16 +1,17 @@
 import { useEffect, useRef } from 'react'
-import { ImageOff } from 'lucide-react'
 import { gsap, ScrollTrigger, prefersReducedMotion } from '../../lib/scroll'
 import dashboardShot from '../../assets/screenshots/dashboard.jpg'
 import gradcamShot from '../../assets/screenshots/diagnostic-gradcam.jpg'
+import simulinkShot from '../../assets/screenshots/simulink-model.jpg'
+import schemaShot from '../../assets/screenshots/schema-json.jpg'
+import matlabGraphShot from '../../assets/screenshots/matlab-doctor-departures.jpg'
 
 interface Card {
   tag: string
   title: string
   description: string
   colorClass: string
-  /** Real product screenshot. Omitted where no screen exists yet to show. */
-  image?: string
+  image: string
 }
 
 // Sourced from the RetinEx SIH 2026 project report, Sections 3, 5, 6, and 9 —
@@ -22,6 +23,7 @@ const CARDS: Card[] = [
     description:
       'Sharpness, illumination, and field-of-view checks, CLAHE enhancement, and optic disc/fovea localization — functionally complete for the current demo scope.',
     colorClass: 'bg-healthy',
+    image: matlabGraphShot,
   },
   {
     tag: 'Python / PyTorch',
@@ -37,6 +39,7 @@ const CARDS: Card[] = [
     description:
       'A meets_target flag and per-channel reliability flags are carried in the result itself, designed to reach the doctor-facing UI, not stay in internal logs.',
     colorClass: 'bg-moderate',
+    image: schemaShot,
   },
   {
     tag: 'Simulink',
@@ -44,6 +47,7 @@ const CARDS: Card[] = [
     description:
       'A discrete-event simulation of acquisition rate, bandwidth, throughput, and doctor review capacity — sized for a 100,000+ patient/year screening program.',
     colorClass: 'bg-severe',
+    image: simulinkShot,
   },
   {
     tag: 'Backend & frontend',
@@ -102,17 +106,8 @@ export default function WorkflowScrub() {
             key={card.tag}
             className="relative flex h-[60vh] w-[82vw] shrink-0 flex-col justify-end overflow-hidden rounded-2xl bg-white/5 p-8 ring-1 ring-white/10 max-md:snap-center sm:w-[60vw] md:w-[38vw] lg:w-[30vw]"
           >
-            {card.image ? (
-              <>
-                <img src={card.image} alt="" className="absolute inset-0 h-full w-full object-cover object-top" />
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/10" />
-              </>
-            ) : (
-              <div className="pointer-events-none absolute inset-6 flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/15 text-white/25">
-                <ImageOff className="h-6 w-6" />
-                <span className="text-xs font-medium uppercase tracking-wide">Screenshot pending</span>
-              </div>
-            )}
+            <img src={card.image} alt="" className="absolute inset-0 h-full w-full object-cover object-top" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/10" />
             <span
               className={`relative inline-flex w-fit items-center rounded-full px-3 py-1 text-xs font-semibold text-neutral-900 ${card.colorClass}`}
             >
