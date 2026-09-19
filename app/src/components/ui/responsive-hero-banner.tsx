@@ -61,7 +61,7 @@ function ResponsiveHeroBanner({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   return (
-    <section className="relative isolate min-h-screen w-full overflow-hidden bg-neutral-950">
+    <section className="relative isolate flex min-h-[100dvh] w-full flex-col overflow-hidden bg-neutral-950">
       <img
         src={backgroundImageUrl}
         alt=""
@@ -71,7 +71,7 @@ function ResponsiveHeroBanner({
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-neutral-950/70 via-neutral-950/60 to-neutral-950" />
       <div className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/10" />
 
-      <header className="relative z-10">
+      <header className="relative z-10 shrink-0">
         <div className="mx-6">
           <div className="flex items-center justify-between pt-4">
             <div className="inline-flex items-center">{logo}</div>
@@ -144,8 +144,8 @@ function ResponsiveHeroBanner({
         </div>
       </header>
 
-      <div className="relative z-10">
-        <div className="mx-auto max-w-7xl px-6 pb-16 pt-28 sm:pt-28 md:pt-32 lg:pt-40">
+      <div className="relative z-10 flex flex-1 flex-col items-center justify-center pb-12">
+        <div className="mx-auto w-full max-w-7xl px-6">
           <div className="mx-auto max-w-3xl text-center">
             <h1 className="animate-fade-slide-in-2 font-instrument-serif text-4xl font-normal leading-tight tracking-tight text-white sm:text-5xl md:text-6xl lg:text-7xl">
               {[title, titleLine2, titleLine3].filter(Boolean).map((line, index) => (
@@ -167,7 +167,7 @@ function ResponsiveHeroBanner({
             )}
 
             {description && (
-              <p className="mx-auto mt-16 max-w-2xl animate-fade-slide-in-3 text-base text-white/80 sm:text-lg">
+              <p className="mx-auto mt-20 max-w-2xl animate-fade-slide-in-3 text-base text-white/80 sm:text-lg">
                 {description}
               </p>
             )}

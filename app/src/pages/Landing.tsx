@@ -10,10 +10,10 @@ export default function Landing() {
           Retinex
         </span>
       }
-      badgeText="AI-assisted diabetic retinopathy screening"
-      title="Retinex"
-      titleLine2="Every retina, read in seconds"
-      description="Upload a fundus image — Retinex returns an ICDR severity grade, a 3D lesion map, and a draft report."
+      badgeText=""
+      title="Clarity in every scan."
+      titleLine2="Confidence in every diagnosis."
+      description="Retinex is an advanced clinical tool that analyzes fundus images in seconds. It delivers an immediate ICDR severity grade, an interactive 3D lesion map, and comprehensive diagnostic reports to streamline your clinical workflow."
       primaryButtonText="Open workstation"
       primaryButtonHref="/dashboard"
       secondaryButtonText=""
