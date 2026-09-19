@@ -69,3 +69,21 @@ desktop.ini
 # ---- Coverage / test ----
 coverage/
 .nyc_output/
+
+# ---- Ad-hoc test/debug scratch (Playwright harness, MATLAB wrapper trials,
+#      captured API responses from manual verification) ----
+.playwright_test/
+MATLAB/code/output/
+MATLAB/code/test_images/
+*.bin
+resp_*.json
+get_*.json
+final_*.json
+asset*.bin
+badtype_resp.json
+noauth_resp.json
+recovery_resp.json
+token.txt
+test_start.txt
+fake_image.jpg
+upload_response.json

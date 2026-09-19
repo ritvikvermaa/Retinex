@@ -27,7 +27,8 @@ export default function Landing() {
         description="RetinEx is a Smart India Hackathon 2026 prototype: a MATLAB + deep-learning pipeline that grades diabetic retinopathy severity, maps lesions in 3D, and reports its own results against held-out clinical data — caveats included."
         primaryButtonText="Open workstation"
         primaryButtonHref="/dashboard"
-        secondaryButtonText=""
+        secondaryButtonText="Real diagnosis (live pipeline)"
+        secondaryButtonHref="/login"
         ctaButtonText="Open workstation"
         ctaButtonHref="/dashboard"
         navLinks={[]}

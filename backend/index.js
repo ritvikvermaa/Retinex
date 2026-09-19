@@ -89,19 +89,25 @@ const AI_OUTPUT_DIR =
     "C:/Users/LENOVO/data/src/runs/pipeline_test";
 
 
+// MATLAB code directory (holds runRetinExJSON.m)
+const MATLAB_CODE_DIR =
+    process.env.MATLAB_CODE_DIR ||
+    path.join(__dirname, "..", "MATLAB", "code");
+
+
 // =====================================================
 // MATLAB Quality/Localization Step
 // =====================================================
 
-// Real `matlab -batch` integration isn't wired in yet (see MATLAB/code/
-// investigation notes) -- until it is, USE_MOCK_MATLAB lets us develop and
-// test the full upload -> quality-check -> AI-pipeline flow without MATLAB
-// installed.
+// USE_MOCK_MATLAB lets the full upload -> quality-check -> AI-pipeline flow
+// be developed/tested without MATLAB installed, by returning a fixed JSON
+// contract in place of real MATLAB output. Set to false to invoke the real
+// runRetinExJSON.m wrapper via `matlab -batch`.
 const USE_MOCK_MATLAB =
     process.env.USE_MOCK_MATLAB === "true";
 
 
-function runMatlabQualityCheck(imagePath, forcedQuality) {
+function runMatlabQualityCheck(imagePath, forcedQuality, imageId) {
 
     if (USE_MOCK_MATLAB) {
 
@@ -111,11 +117,112 @@ function runMatlabQualityCheck(imagePath, forcedQuality) {
 
     }
 
-    return Promise.reject(
-        new Error(
-            "Real MATLAB integration is not wired in yet. Set USE_MOCK_MATLAB=true in backend/.env to use the stub."
-        )
-    );
+    return new Promise((resolve, reject) => {
+
+        const outputJsonPath = path.join(
+            AI_OUTPUT_DIR,
+            `${imageId}_matlab_quality.json`
+        );
+
+        const matlabCommand =
+            `addpath('${MATLAB_CODE_DIR.replace(/\\/g, "/")}'); ` +
+            `runRetinExJSON('${imagePath.replace(/\\/g, "/")}', ` +
+            `'${outputJsonPath.replace(/\\/g, "/")}');`;
+
+        console.log("\n======================================");
+        console.log("Starting MATLAB quality check");
+        console.log("Image:", imagePath);
+        console.log("Output:", outputJsonPath);
+        console.log("======================================\n");
+
+        const matlabProcess = spawn(
+            "matlab",
+            ["-batch", matlabCommand]
+        );
+
+        let stdout = "";
+        let stderr = "";
+
+
+        matlabProcess.stdout.on("data", (data) => {
+
+            const text = data.toString();
+
+            stdout += text;
+
+            console.log(
+                "[MATLAB]",
+                text.trim()
+            );
+
+        });
+
+
+        matlabProcess.stderr.on("data", (data) => {
+
+            const text = data.toString();
+
+            stderr += text;
+
+            console.error(
+                "[MATLAB ERROR]",
+                text.trim()
+            );
+
+        });
+
+
+        matlabProcess.on("error", (error) => {
+
+            reject(
+                new Error(
+                    `Failed to start MATLAB process: ${error.message}`
+                )
+            );
+
+        });
+
+
+        matlabProcess.on("close", (code) => {
+
+            console.log(
+                `MATLAB process exited with code ${code}`
+            );
+
+            if (!fs.existsSync(outputJsonPath)) {
+
+                return reject(
+                    new Error(
+                        `MATLAB quality check did not produce an output file (exit code ${code}):\n${stderr}`
+                    )
+                );
+
+            }
+
+            try {
+
+                const jsonData = fs.readFileSync(
+                    outputJsonPath,
+                    "utf8"
+                );
+
+                const matlabResult = JSON.parse(jsonData);
+
+                resolve(matlabResult);
+
+            } catch (error) {
+
+                reject(
+                    new Error(
+                        `Failed to read/parse MATLAB quality JSON: ${error.message}`
+                    )
+                );
+
+            }
+
+        });
+
+    });
 
 }
 
@@ -307,21 +414,54 @@ function runAIPipeline(imagePath, imageId) {
             // Expected JSON result
             // -----------------------------------------
 
-            const resultPath = path.join(
-                outputDir,
-                `${imageId}_result.json`
-            );
+            // The Python script names its result JSON after the basename
+            // of whatever --image path it was given (e.g. "<id>.jpg" for
+            // an untouched upload, "<id>_enhanced.jpg" after MATLAB
+            // enhancement), so the exact filename can't be assumed here --
+            // find it by suffix within the per-image output directory
+            // instead.
+            let resultFiles = [];
 
+            try {
 
-            if (!fs.existsSync(resultPath)) {
+                resultFiles = fs
+                    .readdirSync(outputDir)
+                    .filter((file) => file.endsWith("_result.json"));
+
+            } catch (error) {
 
                 return reject(
                     new Error(
-                        `AI pipeline completed but result JSON was not found:\n${resultPath}`
+                        `Could not read AI output directory: ${outputDir}\n${error.message}`
                     )
                 );
 
             }
+
+            if (resultFiles.length === 0) {
+
+                return reject(
+                    new Error(
+                        `No result JSON produced by Python pipeline for this image (looked in ${outputDir})`
+                    )
+                );
+
+            }
+
+            if (resultFiles.length > 1) {
+
+                return reject(
+                    new Error(
+                        `Expected exactly one result JSON, found ${resultFiles.length}: [${resultFiles.join(", ")}]`
+                    )
+                );
+
+            }
+
+            const resultPath = path.join(
+                outputDir,
+                resultFiles[0]
+            );
 
 
             try {
@@ -649,7 +789,8 @@ app.post(
                     const matlabResult =
                         await runMatlabQualityCheck(
                             req.file.path,
-                            req.query.mock_quality
+                            req.query.mock_quality,
+                            req.imageId
                         );
 
 
@@ -758,9 +899,18 @@ app.post(
                     // Validate image ID
                     // -------------------------------------
 
+                    // Python names its image_id after the basename of the
+                    // --image path it was given, which is "<imageId>" for
+                    // an untouched upload but "<imageId>_enhanced" once
+                    // MATLAB has enhanced it -- so a prefix match is used
+                    // instead of exact equality. outputDir is already
+                    // scoped to this imageId and the glob above guarantees
+                    // exactly one result file, so this remains a safe
+                    // sanity check rather than the sole guard against
+                    // cross-image contamination.
                     if (
-                        aiResult.image_id !==
-                        req.imageId
+                        !aiResult.image_id ||
+                        !aiResult.image_id.startsWith(req.imageId)
                     ) {
 
                         throw new Error(
@@ -810,6 +960,20 @@ app.post(
 
                     aiResult.user_id =
                         req.user.userId;
+
+
+                    // -------------------------------------
+                    // Force canonical image ID
+                    // -------------------------------------
+
+                    // aiResult.image_id echoes Python's --image basename,
+                    // which is "<imageId>_enhanced" after MATLAB
+                    // enhancement. findOneAndUpdate below replaces the
+                    // whole document with aiResult, so without this the
+                    // persisted document would be keyed by the wrong
+                    // image_id and become unreachable via req.imageId.
+                    aiResult.image_id =
+                        req.imageId;
 
 
                     // -------------------------------------

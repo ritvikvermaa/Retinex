@@ -340,16 +340,16 @@ that has no `mask_path`), the corresponding asset request returns `404`
 ("Requested AI asset is not available") — check the JSON's `*_path` fields
 aren't `null` before constructing the asset URL to avoid a needless 404.
 
-## MATLAB is currently mocked — shape is final
+## MATLAB is now real — shape is unchanged
 
-The `image_quality`, `optic_disc`, and `fovea` blocks are currently
-produced by `MATLAB/mock/mockMatlabResult.js` (`USE_MOCK_MATLAB=true` in
-`backend/.env`), not the real MATLAB pipeline — MATLAB isn't installed on
-this dev machine yet. **The response shape will not change** when the real
-wrapper is wired in later; only the actual numbers in `optic_disc.location`,
+Real MATLAB is wired in and verified end-to-end (`USE_MOCK_MATLAB=false`
+in `backend/.env`); the `image_quality`, `optic_disc`, and `fovea` blocks
+are produced by the actual `runRetinExJSON.m` wrapper, not
+`MATLAB/mock/mockMatlabResult.js`. As predicted below, **the response
+shape did not change** — only the actual numbers in `optic_disc.location`,
 `fovea.location`, and which `quality` branch gets hit for a given real
-image will change. Safe to build the full UI (including the reject-state
-screen) against this contract now.
+image are now real instead of the old mock's fixed values. Safe to build
+the full UI (including the reject-state screen) against this contract now.
 
 ## Keeping the server up for frontend development
 

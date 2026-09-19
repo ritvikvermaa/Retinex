@@ -23,9 +23,19 @@ import { generateReport } from '../lib/report'
 import { scansApi, notesApi } from '../api/client'
 import { FINAL_DIAGNOSIS_OPTIONS } from '../data/mockDb'
 import { LESION_META, SEVERITY_LABEL, type AIResult, type ClinicalNote, type Eye, type EyeResult } from '../types'
+import { isRealImageId } from '../lib/auth'
+import RealDiagnosticViewer from './RealDiagnosticViewer'
 
 export default function DiagnosticViewer() {
   const { id = '' } = useParams()
+
+  // Real (real backend/MATLAB/Python) results use crypto.randomUUID() image
+  // ids, which never collide with the mock demo's "s-<timestamp>" scan ids
+  // -- route to the real viewer without touching the mock path below at all.
+  if (isRealImageId(id)) {
+    return <RealDiagnosticViewer imageId={id} />
+  }
+
   const { data, loading, error } = useAsync(() => scansApi.detail(id), [id])
 
   const lead = (

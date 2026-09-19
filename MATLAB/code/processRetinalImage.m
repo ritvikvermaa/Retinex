@@ -37,8 +37,6 @@ function result = processRetinalImage(img, imageName)
 
         % Store localization results
         result.localization = localization;
-        % Prepare image for AI model
-        result.ai_image = prepareAIImage(img);
         result.metrics_after = qualityBefore;
         result.processing_stage = "original";
 
@@ -106,9 +104,6 @@ function result = processRetinalImage(img, imageName)
             localization = localizeRetinalStructures(enhancedImg);
 
             result.localization = localization;
-
-            % Prepare enhanced image for AI model
-            result.ai_image = prepareAIImage(enhancedImg);
 
             result.processing_stage = "enhanced";
 
