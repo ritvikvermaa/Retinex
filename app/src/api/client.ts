@@ -7,30 +7,20 @@
  * match the contract, so components never change.
  */
 import {
-  activity,
-  clinicalNotes,
+  addPatient,
+  createUploadedScan,
   currentUser,
   dashboardStats,
+  finalizeNote,
+  finishAnalysis,
   noteByScan,
   patientById,
   patients,
   resultByScan,
   scanById,
-  scans,
   scansForPatient,
-  users,
 } from '../data/mockDb'
-import type {
-  ActivityEvent,
-  AIResult,
-  ClinicalNote,
-  DashboardStats,
-  Eye,
-  Patient,
-  QueueItem,
-  Scan,
-  SeverityScore,
-} from '../types'
+import type { AIResult, ClinicalNote, DashboardStats, Eye, Patient, QueueItem, Scan } from '../types'
 
 export const API_BASE = import.meta.env.VITE_API_BASE ?? '' // '' → use mocks
 export const USING_MOCKS = API_BASE === ''
@@ -41,82 +31,55 @@ async function mock<T>(value: T, ms = 260): Promise<T> {
   return structuredClone(value)
 }
 
-/* ---------------- auth ---------------- */
-export const auth = {
-  // POST /api/auth/login
-  login: (email: string) =>
-    mock({ token: 'mock.jwt.token', user: users.find((u) => u.email === email) ?? currentUser }),
-  // POST /api/auth/logout
-  logout: () => mock({ ok: true }),
-  me: () => mock(currentUser),
-}
-
 /* ---------------- patients ---------------- */
 export const patientsApi = {
-  // GET /api/patients?q=&page=
-  list: async (opts: { q?: string; page?: number; pageSize?: number } = {}) => {
-    const { q = '', page = 1, pageSize = 20 } = opts
-    const needle = q.trim().toLowerCase()
-    const filtered = patients.filter((p) =>
-      !needle
-        ? true
-        : `${p.first_name} ${p.last_name} ${p.mrn}`.toLowerCase().includes(needle),
-    )
-    const start = (page - 1) * pageSize
-    return mock({
-      data: filtered.slice(start, start + pageSize),
-      total: filtered.length,
-      page,
-      pageSize,
-    })
+  // POST /api/patients — adds to the review queue
+  create: (body: Omit<Patient, 'id' | 'mrn' | 'created_at'> & { mrn?: string }) => {
+    const patient: Patient = {
+      ...body,
+      id: `p-${Date.now()}`,
+      mrn: body.mrn?.trim() || `MRN-${Math.floor(10000 + Math.random() * 90000)}`,
+      created_at: new Date().toISOString(),
+    }
+    addPatient(patient)
+    return mock(patient, 400)
   },
-  // GET /api/patients/:id  (includes scan history)
-  get: (id: string) => {
-    const patient = patientById(id)
-    if (!patient) return mock<null>(null)
-    const history = scansForPatient(id).map((scan) => ({
-      scan,
-      result: resultByScan(scan.id),
-      note: noteByScan(scan.id),
-    }))
-    return mock({ patient, history })
-  },
-  // POST /api/patients
-  create: (body: Omit<Patient, 'id' | 'created_at'>) =>
-    mock<Patient>({ ...body, id: `p-new-${Date.now()}`, created_at: new Date().toISOString() }),
-  // PUT /api/patients/:id
-  update: (id: string, body: Partial<Patient>) =>
-    mock<Patient>({ ...(patientById(id) as Patient), ...body }),
 }
 
 /* ---------------- scans & inference ---------------- */
 export const scansApi = {
   // POST /api/scans/upload
-  upload: (_body: { patient_id: string; eyes: Eye[] }) =>
-    mock<{ scan_id: string; status: Scan['status'] }>(
-      { scan_id: `s-new-${Date.now()}`, status: 'PENDING' },
-      600,
-    ),
+  upload: (body: { patient_id: string; eyes: Eye[] }) => {
+    const scan = createUploadedScan(body.patient_id, body.eyes, currentUser.id)
+    return mock<{ scan_id: string; status: Scan['status'] }>({ scan_id: scan.id, status: scan.status }, 900)
+  },
   // POST /api/scans/:id/analyze
-  analyze: (id: string) => mock<{ scan_id: string; status: Scan['status'] }>({ scan_id: id, status: 'ANALYZING' }, 500),
+  analyze: (id: string) => {
+    finishAnalysis(id)
+    const scan = scanById(id)
+    return mock<{ scan_id: string; status: Scan['status'] }>({ scan_id: id, status: scan?.status ?? 'ANALYZING' }, 1200)
+  },
   // GET /api/scans/:id/result
   result: (scanId: string) => mock<AIResult | null>(resultByScan(scanId)),
-  // GET /api/scans/queue  (pending review, priority-sorted)
+  // GET /api/scans/queue — every patient, with their most recent scan (if any), priority-sorted
   queue: async (): Promise<QueueItem[]> => {
-    const items = scans
-      .filter((s) => s.status !== 'PENDING' || true) // include everything not yet finalized
-      .filter((s) => !clinicalNotes.some((n) => n.scan_id === s.id))
-      .map((scan) => ({
-        scan,
-        patient: patientById(scan.patient_id) as Patient,
-        result: resultByScan(scan.id),
-      }))
-      .sort((a, b) => {
-        const sev = (b.scan.priority_severity ?? -1) - (a.scan.priority_severity ?? -1)
-        if (sev !== 0) return sev
-        return +new Date(a.scan.upload_timestamp) - +new Date(b.scan.upload_timestamp)
-      })
-    return mock(items)
+    const items: QueueItem[] = patients.map((patient) => {
+      const latest = scansForPatient(patient.id)[0] ?? null
+      return {
+        patient,
+        scan: latest,
+        result: latest ? resultByScan(latest.id) : null,
+        note: latest ? noteByScan(latest.id) : null,
+      }
+    })
+    const sorted = items.sort((a, b) => {
+      const sev = (b.scan?.priority_severity ?? -1) - (a.scan?.priority_severity ?? -1)
+      if (sev !== 0) return sev
+      const timeA = a.scan ? +new Date(a.scan.upload_timestamp) : 0
+      const timeB = b.scan ? +new Date(b.scan.upload_timestamp) : 0
+      return timeA - timeB
+    })
+    return mock(sorted)
   },
   // convenience for the diagnostic viewer
   detail: (scanId: string) => {
@@ -139,39 +102,10 @@ export const notesApi = {
     agrees_with_ai: boolean
     final_diagnosis: string
     notes: string
-  }) =>
-    mock<ClinicalNote>(
-      {
-        id: `note-${body.scan_id}`,
-        scan_id: body.scan_id,
-        doctor_id: currentUser.id,
-        doctor_name: currentUser.name,
-        agrees_with_ai: body.agrees_with_ai,
-        final_diagnosis: body.final_diagnosis,
-        notes: body.notes,
-        timestamp: new Date().toISOString(),
-      },
-      450,
-    ),
-}
-
-/* ---------------- reports ---------------- */
-export const reportsApi = {
-  // POST /api/reports/generate  → returns id
-  generate: (scanId: string) => mock<{ report_id: string }>({ report_id: `rpt-${scanId}` }, 700),
-  // GET /api/reports/:id/download — handled client-side in lib/report.ts
+  }) => mock<ClinicalNote>(finalizeNote(body), 450),
 }
 
 /* ---------------- dashboard ---------------- */
 export const dashboardApi = {
   stats: (): Promise<DashboardStats> => mock(dashboardStats),
-  activity: (): Promise<ActivityEvent[]> => mock(activity),
-}
-
-export const severityHelpers = {
-  worstOf: (r: AIResult | null): SeverityScore | null => {
-    if (!r) return null
-    const vals = Object.values(r.eyes).map((e) => e!.severity)
-    return vals.length ? (Math.max(...vals) as SeverityScore) : null
-  },
 }

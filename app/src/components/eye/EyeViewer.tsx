@@ -1,7 +1,8 @@
-import { Suspense, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { ContactShadows, OrbitControls } from '@react-three/drei'
-import { Plane, Vector3 } from 'three'
+import { Plane, Spherical, TOUCH, Vector3 } from 'three'
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import { RotateCcw, Eye as EyeIcon } from 'lucide-react'
 import type { AIResult, Eye, Lesion } from '../../types'
 import { LESION_META, SEVERITY_HEX, SEVERITY_SHORT } from '../../types'
@@ -16,6 +17,8 @@ interface Props {
   hoveredLesionId: string | null
   onHoverLesion: (id: string | null) => void
   onSelectLesion: (id: string | null) => void
+  /** hide the built-in OD/OS toggle — used when the eye is switched from an outer toolbar instead */
+  hideEyeToggle?: boolean
 }
 
 /**
@@ -25,6 +28,9 @@ interface Props {
  */
 const CLIP_PLANES = [new Plane(new Vector3(-1, -0.5, -1).normalize(), 0.62)]
 
+const MIN_DISTANCE = 2.2
+const MAX_DISTANCE = 7
+
 export default function EyeViewer({
   result,
   eye,
@@ -33,22 +39,57 @@ export default function EyeViewer({
   hoveredLesionId,
   onHoverLesion,
   onSelectLesion,
+  hideEyeToggle = false,
 }: Props) {
   const [nonce, setNonce] = useState(0)
   const eyeResult = result.eyes[eye]
   const availableEyes = Object.keys(result.eyes) as Eye[]
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const controlsRef = useRef<OrbitControlsImpl | null>(null)
 
   const usedLesionTypes = useMemo(() => {
     if (!eyeResult) return []
     return Array.from(new Set(eyeResult.lesions.map((l: Lesion) => l.type)))
   }, [eyeResult])
 
+  // Trackpads report both pinch and a two-finger swipe as `wheel` events — the
+  // only difference is `ctrlKey`, which browsers set for a pinch gesture.
+  // OrbitControls' own wheel handler doesn't make that distinction (it
+  // dollies on any wheel delta), so a two-finger swipe would zoom instead of
+  // orbiting. Intercept it here, at the capture phase on an ancestor of the
+  // canvas, so a plain swipe never reaches OrbitControls at all — only a real
+  // pinch (ctrlKey) is left to fall through and zoom natively.
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el) return undefined
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey) return
+      const controls = controlsRef.current
+      if (!controls) return
+      e.preventDefault()
+      e.stopPropagation()
+      const camera = controls.object
+      const target = controls.target
+      const offset = camera.position.clone().sub(target)
+      const spherical = new Spherical().setFromVector3(offset)
+      spherical.theta += e.deltaX * 0.006
+      spherical.phi += e.deltaY * 0.006
+      spherical.phi = Math.max(0.05, Math.min(Math.PI - 0.05, spherical.phi))
+      offset.setFromSpherical(spherical)
+      camera.position.copy(target).add(offset)
+      camera.lookAt(target)
+      controls.update()
+    }
+    el.addEventListener('wheel', onWheel, { capture: true, passive: false })
+    return () => el.removeEventListener('wheel', onWheel, { capture: true })
+  }, [])
+
   if (!eyeResult) {
     return <div className="grid h-full place-items-center text-sm text-muted">No result for this eye.</div>
   }
 
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-md bg-[var(--scene-bg)]">
+    <div ref={wrapRef} className="relative h-full w-full overflow-hidden rounded-md bg-[var(--scene-bg)]">
       <Canvas
         key={nonce}
         dpr={[1, 2]}
@@ -82,18 +123,20 @@ export default function EyeViewer({
         </Suspense>
 
         <OrbitControls
+          ref={controlsRef}
           makeDefault
           enableDamping
           dampingFactor={0.12}
-          minDistance={2.2}
-          maxDistance={7}
+          minDistance={MIN_DISTANCE}
+          maxDistance={MAX_DISTANCE}
           enablePan={false}
+          touches={{ ONE: TOUCH.PAN, TWO: TOUCH.DOLLY_ROTATE }}
           target={[0, 0, 0]}
         />
       </Canvas>
 
       {/* eye toggle */}
-      {availableEyes.length > 1 && (
+      {!hideEyeToggle && availableEyes.length > 1 && (
         <div className="absolute left-2 top-2 flex rounded-md border border-border bg-surface/95 p-0.5 text-xs shadow-card backdrop-blur">
           {availableEyes.map((e) => (
             <button
@@ -144,10 +187,6 @@ export default function EyeViewer({
       >
         <RotateCcw className="h-3.5 w-3.5" />
       </button>
-
-      <p className="pointer-events-none absolute left-1/2 top-11 -translate-x-1/2 rounded-full bg-surface/70 px-2 py-0.5 text-[10px] text-muted backdrop-blur">
-        drag to orbit · scroll to zoom · click a marker
-      </p>
     </div>
   )
 }

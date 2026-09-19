@@ -1,16 +1,13 @@
 # Primary User Flow
 
-## 1. Login & Dashboard Entry
-- **Action**: Doctor navigates to the web portal and enters credentials.
-- **System**: Validates credentials.
-- **Result**: Doctor is redirected to the main Dashboard showing pending reviews and statistics.
+## 1. Dashboard Entry
+- **Action**: User opens the web app and clicks "Open workstation" from the landing page.
+- **Result**: Lands on the Dashboard, showing pending reviews and clinic statistics. No login required — a single shared workstation.
 
 ## 2. Uploading a New Scan
-- **Action**: Technician or Doctor clicks "Upload Scan".
-- **System**: Opens upload modal/page.
-- **Action**: User selects a patient from the dropdown (or creates a new one). User drags and drops images for the Right Eye (OD) and Left Eye (OS).
+- **Action**: On the Dashboard, the user selects a patient from the dropdown and picks which eye(s) — Right Eye (OD) and/or Left Eye (OS) — directly in the upload card (no separate page).
 - **System**: Pre-validates image format and size.
-- **Action**: User clicks "Submit for Analysis".
+- **Action**: User clicks "Upload & analyze".
 
 ## 3. AI Processing (Background)
 - **System**: Images are sent to the AI microservice.

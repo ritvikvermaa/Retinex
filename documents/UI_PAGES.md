@@ -1,30 +1,23 @@
 # Frontend UI Pages
 
-## 1. Authentication Pages
-- **Login (`/login`)**: Email/Password input with MFA prompt.
-- **Password Reset (`/forgot-password`)**: Standard recovery flow.
+No login — this is a single-workstation prototype, not a multi-user app.
 
-## 2. Dashboard (`/`)
-- High-level clinic statistics (Total scans today, pending reviews, high-priority cases).
-- Quick access buttons for "New Patient" and "Upload Scan".
-- List of recent activity.
+## 1. Landing (`/`)
+- Marketing intro to Retinex, with an "Open workstation" call to action into the dashboard.
 
-## 3. Patient Management (`/patients`)
-- **Patient Directory**: Data table listing all patients with a search bar and filters.
-- **Patient Profile (`/patients/:id`)**: Shows demographic data, medical history, and a timeline of all past retinal scans.
+## 2. Dashboard (`/dashboard`)
+- **Upload Scan**: select a patient and OD/OS (Right Eye/Left Eye), submit for analysis — built directly into the dashboard, not a separate page.
+- High-level clinic statistics (scans today, pending reviews, high-risk cases, avg turnaround).
+- Weekly volume and severity-mix charts.
+- Preview of the top of the review queue and a recent-activity feed.
 
-## 4. Scan Workflow
-- **Upload Portal (`/upload`)**: Drag-and-drop zone to select a patient and upload OD/OS (Right Eye/Left Eye) images.
-- **Review Queue (`/queue`)**: A specialized list view for doctors, sorted by AI severity score, showing scans waiting for human sign-off.
+## 3. Review Queue (`/queue`)
+- Every patient in the clinic, with their most recent scan and status — sortable by severity, confidence, age, or name, filterable by status (including patients not yet screened).
 
-## 5. Diagnostic Viewer (`/scans/:id`)
+## 4. Diagnostic Viewer (`/scans/:id`)
 - **The Core Clinical View**.
-- Split screen layout:
-  - **Left pane**: Original fundus image with zoom/pan capabilities.
-  - **Right pane**: AI results, displaying the severity grade, confidence score, and a toggleable Grad-CAM heatmap overlay.
-  - **Bottom pane**: Text area for the doctor's final diagnosis, clinical notes, and the "Generate Report" button.
-
-## 6. Settings (`/settings`)
-- User profile management.
-- Clinic configuration (logo upload for reports).
-- User management (Admins only) to add/remove clinic staff.
+- Synced triptych layout:
+  - **Fundus pane**: procedural fundus photo with lesion overlay, zoom/pan.
+  - **3D eye pane**: anatomical cutaway model with lesion pins.
+  - **Findings pane**: AI severity grade, confidence score, and detected lesions — hovering a finding highlights it across all three panes.
+- **Finalization bar**: final diagnosis, AI agreement toggle, clinical notes, "Sign & Finalize", and "Generate Report".

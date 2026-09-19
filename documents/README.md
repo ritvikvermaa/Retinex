@@ -5,7 +5,7 @@ This project aims to build an end-to-end, cloud-based application that assists o
 
 ## Architecture
 - **Frontend**: A modern web application (React/Next.js) for clinical staff to upload images and view reports.
-- **Backend**: Node.js/Express (or Python FastAPI) server to handle secure API requests, authentication, and database operations.
+- **Backend**: Node.js/Express (or Python FastAPI) server to handle secure API requests and database operations.
 - **AI Inference Service**: A specialized Python microservice running a Convolutional Neural Network (e.g., ResNet-50 or EfficientNet) trained on DR fundus image datasets.
 - **Database**: PostgreSQL for relational data (users, patients, scans) and object storage (e.g., AWS S3) for the retinal images.
 

@@ -45,7 +45,7 @@ function ResponsiveHeroBanner({
   navLinks = [],
   ctaButtonText = 'Open workstation',
   ctaButtonHref = '#',
-  badgeLabel = 'Prototype',
+  badgeLabel = '',
   badgeText = 'AI-assisted diabetic retinopathy screening',
   title = 'Every retina,',
   titleLine2 = 'read in seconds',
@@ -74,9 +74,7 @@ function ResponsiveHeroBanner({
       <header className="relative z-10">
         <div className="mx-6">
           <div className="flex items-center justify-between pt-4">
-            <a href={ctaButtonHref} className="inline-flex items-center">
-              {logo}
-            </a>
+            <div className="inline-flex items-center">{logo}</div>
 
             {navLinks.length > 0 ? (
               <>

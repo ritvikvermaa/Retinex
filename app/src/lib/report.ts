@@ -1,33 +1,11 @@
 /**
- * Client-side report + export helpers. `generateReport` opens a print-ready
- * window (the browser's "Save as PDF" produces the exportable PDF from
- * `POST /api/reports/generate` in a real build). `downloadCSV` writes a real
- * file, matching GeoStrata's "Report (CSV)" affordance.
+ * Client-side report helper. `generateReport` opens a print-ready window (the
+ * browser's "Save as PDF" produces the exportable PDF from
+ * `POST /api/reports/generate` in a real build).
  */
 import type { AIResult, ClinicalNote, Patient, Scan } from '../types'
 import { LESION_META, SEVERITY_LABEL } from '../types'
-import { age, EYE_LABEL, formatDateTime, pct, yearsSince } from './format'
-
-function downloadBlob(content: string, filename: string, type: string) {
-  const blob = new Blob([content], { type })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
-
-export function downloadCSV(rows: Record<string, string | number>[], filename: string) {
-  if (!rows.length) return
-  const headers = Object.keys(rows[0])
-  const escape = (v: string | number) => {
-    const s = String(v)
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-  }
-  const csv = [headers.join(','), ...rows.map((r) => headers.map((h) => escape(r[h])).join(','))].join('\n')
-  downloadBlob(csv, filename, 'text/csv')
-}
+import { age, EYE_LABEL, formatDateTime, fullName, pct, yearsSince } from './format'
 
 export function generateReport(args: {
   scan: Scan
@@ -61,7 +39,7 @@ export function generateReport(args: {
     .join('')
 
   const html = `<!doctype html><html><head><meta charset="utf-8" />
-  <title>Retinex Report — ${patient.last_name}, ${patient.first_name} — ${scan.id}</title>
+  <title>Retinex Report — ${fullName(patient)} — ${scan.id}</title>
   <style>
     *{box-sizing:border-box}
     body{font:13px/1.55 Inter,system-ui,sans-serif;color:#0f172a;max-width:760px;margin:32px auto;padding:0 24px}
@@ -91,7 +69,7 @@ export function generateReport(args: {
 
   <h2>Patient</h2>
   <table>
-    <tr><th>Name</th><td>${patient.last_name}, ${patient.first_name}</td></tr>
+    <tr><th>Name</th><td>${fullName(patient)}</td></tr>
     <tr><th>MRN</th><td>${patient.mrn}</td></tr>
     <tr><th>Age / Sex</th><td>${age(patient.date_of_birth)} · ${patient.sex}</td></tr>
     <tr><th>Diabetic since</th><td>${new Date(patient.diabetic_since).getFullYear()} (${yearsSince(patient.diabetic_since)} yrs)</td></tr>

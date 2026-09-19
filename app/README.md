@@ -6,6 +6,8 @@ in `src/data/mockDb.ts`; the mock API layer in `src/api/client.ts` returns the
 exact shapes from `../API_ROUTES.md`, so a real backend drops in by setting
 `VITE_API_BASE` — no component changes.
 
+No login/accounts — this is a single-workstation prototype, not a multi-user app.
+
 ## Run
 
 ```bash
@@ -27,10 +29,8 @@ Three.js via @react-three/fiber + @react-three/drei · lucide-react.
 | UI direction | **Clinical Swiss** — navy `#0F3D6E`, white surfaces, 1px hairline borders, mono for MRNs/scan IDs |
 | 3D eye | **Anatomical cutaway** — wedge-clipped eyeball, lesion pins colour-coded by type |
 | Diagnostic viewer | **Synced triptych** — fundus ↔ 3D eye ↔ findings list share hover/selection state |
-| Review queue | **Sortable data table** |
-| Dashboard | Command-centre (KPIs + weekly volume + severity mix + queue preview) |
-| Patient profile | Split — sticky demographics/trend, scrollable scan history |
-| Upload | Two-zone OD/OS drop with inline quality checks |
+| Review queue | **Sortable data table** — every patient, with their latest scan status |
+| Dashboard | Command-centre (upload, KPIs + weekly volume + severity mix + queue preview) |
 | Nav | Collapsible left icon+label sidebar |
 | Theme | Light only — no dark mode, no toggle (`DESIGN_SYSTEM.md`) |
 
@@ -39,12 +39,9 @@ Three.js via @react-three/fiber + @react-three/drei · lucide-react.
 | Path | Purpose |
 |---|---|
 | `src/pages/Landing.tsx` | Marketing intro + "Open workstation" |
-| `src/pages/Dashboard.tsx` | KPIs, weekly-volume + severity charts, queue preview, activity feed |
-| `src/pages/Queue.tsx` | Priority-sorted review table (sort by severity / confidence / age) |
-| `src/pages/Patients.tsx` · `PatientProfile.tsx` | Directory + longitudinal history with severity sparkline |
-| `src/pages/Upload.tsx` | Patient picker + OD/OS drop zones + fake quality validation |
+| `src/pages/Dashboard.tsx` | Upload-scan form, KPIs, weekly-volume + severity charts, queue preview, activity feed |
+| `src/pages/Queue.tsx` | Every patient with their latest scan — sortable, filterable by status |
 | `src/pages/DiagnosticViewer.tsx` | The core clinical view — triptych + sign/finalize/report bar |
-| `src/pages/Settings.tsx` | Service status, dataset counts, API contract, palette |
 | `src/components/eye/` | R3F scene — procedural cutaway eyeball + lesion pins |
 | `src/components/Fundus.tsx` | Procedural fundus photo + lesion overlay + Grad-CAM toggle + zoom |
 | `src/lib/retinaMap.ts` | Maps normalized fundus (x,y) → 3D point on the retinal cup |
@@ -66,7 +63,5 @@ Three.js via @react-three/fiber + @react-three/drei · lucide-react.
   `DiagnosticViewer` and are threaded to both the fundus SVG overlay and the R3F
   pins — hover a finding row, its pin pulses and its fundus ring thickens.
 - "Sign & finalize" writes a `ClinicalNote` via the mock API and locks the form.
-  "Report" opens a print-ready window (browser "Save as PDF" = the exportable
-  report from `POST /api/reports/generate`).
-- "Export history" on a patient downloads a real CSV.
-- Deep links: `/scans/s-1042` (proliferative, both eyes), `/patients/p-002`.
+  "Report" opens a print-ready window (browser "Save as PDF" produces the export).
+- Deep link: `/scans/s-1042` (proliferative, both eyes).

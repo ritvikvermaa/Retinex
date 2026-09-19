@@ -33,6 +33,8 @@ export default function Fundus({
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const dragging = useRef<{ x: number; y: number } | null>(null)
+  const pointers = useRef<Map<number, { x: number; y: number }>>(new Map())
+  const pinch = useRef<{ dist: number; zoom: number } | null>(null)
 
   const seed = result.fundus_url.split(':')[1] ?? `${result.eye}`
   const hotspots = useMemo(
@@ -64,21 +66,50 @@ export default function Fundus({
     <div className="flex h-full flex-col">
       <div
         ref={wrapRef}
-        className="relative flex-1 select-none overflow-hidden rounded-md bg-[#0c0705]"
+        className="relative flex-1 touch-none select-none overflow-hidden rounded-md bg-[#0c0705]"
         onWheel={(e) => {
-          if (compact) return
+          // Trackpads report pinch as `wheel` with ctrlKey set — that's the only
+          // gesture that should zoom. A plain two-finger swipe (no ctrlKey) is
+          // left alone rather than treated as zoom.
+          if (compact || !e.ctrlKey) return
+          e.preventDefault()
           setZoom((z) => Math.max(1, Math.min(4, z - Math.sign(e.deltaY) * 0.2)))
         }}
         onPointerDown={(e) => {
-          if (zoom === 1) return
-          dragging.current = { x: e.clientX - pan.x, y: e.clientY - pan.y }
+          if (compact) return
           ;(e.target as Element).setPointerCapture?.(e.pointerId)
+          pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+          if (pointers.current.size === 2) {
+            dragging.current = null
+            const [a, b] = [...pointers.current.values()]
+            pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), zoom }
+          } else if (zoom !== 1) {
+            dragging.current = { x: e.clientX - pan.x, y: e.clientY - pan.y }
+          }
         }}
         onPointerMove={(e) => {
+          if (!pointers.current.has(e.pointerId)) return
+          pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+          if (pointers.current.size === 2 && pinch.current) {
+            const [a, b] = [...pointers.current.values()]
+            const dist = Math.hypot(a.x - b.x, a.y - b.y)
+            const scale = dist / pinch.current.dist
+            setZoom(Math.max(1, Math.min(4, pinch.current.zoom * scale)))
+            return
+          }
           if (!dragging.current) return
           setPan({ x: e.clientX - dragging.current.x, y: e.clientY - dragging.current.y })
         }}
-        onPointerUp={() => (dragging.current = null)}
+        onPointerUp={(e) => {
+          pointers.current.delete(e.pointerId)
+          if (pointers.current.size < 2) pinch.current = null
+          if (pointers.current.size === 0) dragging.current = null
+        }}
+        onPointerCancel={(e) => {
+          pointers.current.delete(e.pointerId)
+          if (pointers.current.size < 2) pinch.current = null
+          if (pointers.current.size === 0) dragging.current = null
+        }}
       >
         <div
           className="absolute left-1/2 top-1/2 aspect-square w-[92%] -translate-x-1/2 -translate-y-1/2"

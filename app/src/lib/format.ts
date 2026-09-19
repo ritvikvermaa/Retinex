@@ -3,6 +3,11 @@ import type { Eye } from '../types'
 export const EYE_LABEL: Record<Eye, string> = { OD: 'Right eye (OD)', OS: 'Left eye (OS)' }
 export const EYE_SHORT: Record<Eye, string> = { OD: 'OD', OS: 'OS' }
 
+/** "Om Prakash", never "Prakash, Om" — first name leads everywhere in this app. */
+export function fullName(p: { first_name: string; last_name: string }): string {
+  return `${p.first_name} ${p.last_name}`
+}
+
 export function age(dob: string): number {
   const d = new Date(dob)
   const diff = Date.now() - d.getTime()

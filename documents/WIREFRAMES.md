@@ -5,10 +5,13 @@
 ## 1. Dashboard Layout
 ```text
 +---------------------------------------------------------+
-| [Logo] Retinex         Dashboard | Patients | Queue     | [User Profile] |
+| [Logo] Retinex         Dashboard | Queue                | [User Profile] |
 +---------------------------------------------------------+
 |                                                         |
-|  Welcome back, Dr. Smith.                               |
+|  Welcome back, Priya Nair.                               |
+|                                                         |
+|  [ Upload Scan ]                                        |
+|  Patient: [ dropdown ]   Eyes: [ OD ] [ OS ]  ( Upload ) |
 |                                                         |
 |  [ Metrics Row ]                                        |
 |  +----------------+  +----------------+  +-----------+  |
@@ -17,18 +20,18 @@
 |  +----------------+  +----------------+  +-----------+  |
 |                                                         |
 |  [ Recent Activity Feed ]                               |
-|  - Patient Doe, J. scan uploaded 5 mins ago.            |
-|  - Patient Roe, R. report finalized 10 mins ago.        |
+|  - Kamla Devi's scan uploaded 5 mins ago.                |
+|  - Om Prakash's report finalized 10 mins ago.            |
 |                                                         |
-|  [ Primary Action Buttons ]                             |
-|  ( + Upload New Scan )    ( View Review Queue -> )      |
+|  [ Primary Action Button ]                              |
+|  ( View Review Queue -> )                               |
 +---------------------------------------------------------+
 ```
 
 ## 2. Diagnostic Viewer Layout
 ```text
 +---------------------------------------------------------+
-| < Back to Queue | Patient: John Doe | ID: #98765        |
+| < Back to Queue | Patient: Om Prakash | MRN: #98765      |
 +---------------------------------------------------------+
 |                                      |                  |
 |  [ Original Image Viewer ]           | [ AI Results ]   |

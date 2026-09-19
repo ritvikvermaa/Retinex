@@ -160,26 +160,20 @@ export interface Scan {
 }
 
 export interface QueueItem {
-  scan: Scan
+  /** null when the patient has no scans on file yet */
+  scan: Scan | null
   patient: Patient
   result: AIResult | null
+  /** null until a doctor signs off — this, not the AI result, is what "screened" means */
+  note: ClinicalNote | null
 }
 
 export interface DashboardStats {
   pending_reviews: number
   scans_today: number
   high_risk: number
-  avg_turnaround_min: number
   /** severity distribution across all reviewed scans this week */
   severity_distribution: Record<SeverityScore, number>
   /** last 8 weeks: index 0 = oldest */
   weekly_volume: { week: string; scans: number; high_risk: number }[]
-}
-
-export interface ActivityEvent {
-  id: string
-  kind: 'upload' | 'analyzed' | 'finalized' | 'flagged'
-  text: string
-  at: string
-  scan_id?: string
 }

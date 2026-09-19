@@ -6,15 +6,15 @@
 
 /* ------------------------------------------------------------------ *
  * Retinex design tokens — DESIGN_SYSTEM.md + ui-ux-pro-max
- * "Minimalism / Swiss" · Clinical Swiss direction · light theme only.
+ * "Minimalism / Swiss" · Clinical Swiss direction · light + dark.
  * Channels are space-separated RGB so Tailwind can apply <alpha-value>.
  * ------------------------------------------------------------------ */
 :root {
   color-scheme: light;
 
-  --c-primary: 15 61 110; /* #0F3D6E deep navy */
+  --c-primary: 37 105 88; /* #256958 brand emerald, sampled from the logo */
   --c-primary-fg: 255 255 255;
-  --c-accent: 15 61 110; /* actions share the brand navy */
+  --c-accent: 37 105 88;
   --c-accent-fg: 255 255 255;
 
   --c-bg: 248 249 250; /* #F8F9FA */
@@ -42,6 +42,35 @@
   --scene-retina-hi: #d9694a;
 }
 
+.dark {
+  color-scheme: dark;
+
+  --c-primary: 74 181 148; /* brighter emerald for contrast on black */
+  --c-primary-fg: 8 20 16;
+  --c-accent: 74 181 148;
+  --c-accent-fg: 8 20 16;
+
+  --c-bg: 0 0 0; /* true black */
+  --c-surface: 0 0 0;
+  --c-surface-2: 23 23 23; /* #171717 — hover/secondary surface, still reads as near-black */
+  --c-fg: 245 245 245;
+  --c-muted: 163 163 163;
+  --c-border: 38 38 38; /* #262626 — just enough to delineate panels on pure black */
+
+  --c-healthy: 74 181 148;
+  --c-mild: 163 196 110;
+  --c-moderate: 235 158 45;
+  --c-severe: 224 90 90;
+  --c-proliferative: 200 70 70;
+
+  --c-success: 74 181 148;
+  --c-warning: 235 158 45;
+  --c-danger: 224 90 90;
+
+  --scene-bg: #050505;
+  --scene-fog: #0d0d0d;
+}
+
 html,
 body,
 #root {
@@ -56,6 +85,7 @@ body {
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 @media (prefers-reduced-motion: reduce) {

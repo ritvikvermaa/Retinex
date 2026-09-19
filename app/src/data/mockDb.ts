@@ -7,7 +7,6 @@
  * `seed` on each eye result (see `components/Fundus.tsx`) — no binary assets.
  */
 import type {
-  ActivityEvent,
   AIResult,
   ClinicalNote,
   DashboardStats,
@@ -42,29 +41,27 @@ const daysAgo = (d: number) => iso(new Date(now.getTime() - d * 86_400_000))
  * Users
  * ---------------------------------------------------------------- */
 export const users: User[] = [
-  { id: 'u-001', email: 'a.smith@clinic.example', name: 'Dr. Alicia Smith', role: 'DOCTOR', created_at: daysAgo(420) },
-  { id: 'u-002', email: 'r.okafor@clinic.example', name: 'Dr. Raymond Okafor', role: 'DOCTOR', created_at: daysAgo(310) },
   { id: 'u-003', email: 'p.nair@clinic.example', name: 'Priya Nair', role: 'TECHNICIAN', created_at: daysAgo(200) },
-  { id: 'u-004', email: 'admin@clinic.example', name: 'Jordan Vance', role: 'ADMIN', created_at: daysAgo(500) },
+  { id: 'u-004', email: 'admin@clinic.example', name: 'Deepak Verma', role: 'ADMIN', created_at: daysAgo(500) },
 ]
 
-/** the signed-in user for this prototype */
+/** the signed-in user for this session */
 export const currentUser = users[0]
 
 /* ---------------------------------------------------------------- *
  * Patients
  * ---------------------------------------------------------------- */
 export const patients: Patient[] = [
-  { id: 'p-001', mrn: 'MRN-48213', first_name: 'John', last_name: 'Doe', sex: 'M', date_of_birth: '1962-04-11', diabetic_since: '2009-01-01', phone: '+1 555 0142', created_at: daysAgo(96) },
-  { id: 'p-002', mrn: 'MRN-71904', first_name: 'Rebecca', last_name: 'Roe', sex: 'F', date_of_birth: '1971-09-23', diabetic_since: '2014-06-01', phone: '+1 555 0188', created_at: daysAgo(140) },
-  { id: 'p-003', mrn: 'MRN-33520', first_name: 'Kenji', last_name: 'Lin', sex: 'M', date_of_birth: '1958-12-02', diabetic_since: '2001-03-01', phone: '+1 555 0203', created_at: daysAgo(220) },
-  { id: 'p-004', mrn: 'MRN-90117', first_name: 'Mariam', last_name: 'Al-Rashid', sex: 'F', date_of_birth: '1984-02-17', diabetic_since: '2019-11-01', phone: '+1 555 0251', created_at: daysAgo(61) },
-  { id: 'p-005', mrn: 'MRN-11288', first_name: 'Paulo', last_name: 'Ng', sex: 'M', date_of_birth: '1977-07-30', diabetic_since: '2012-08-01', phone: '+1 555 0299', created_at: daysAgo(410) },
-  { id: 'p-006', mrn: 'MRN-64470', first_name: 'Grace', last_name: 'Okonkwo', sex: 'F', date_of_birth: '1990-05-19', diabetic_since: '2021-02-01', phone: '+1 555 0311', created_at: daysAgo(33) },
-  { id: 'p-007', mrn: 'MRN-27615', first_name: 'Harold', last_name: 'Weiss', sex: 'M', date_of_birth: '1949-10-08', diabetic_since: '1996-05-01', phone: '+1 555 0357', created_at: daysAgo(300) },
-  { id: 'p-008', mrn: 'MRN-58033', first_name: 'Ana', last_name: 'Costa', sex: 'F', date_of_birth: '1967-03-14', diabetic_since: '2007-09-01', phone: '+1 555 0390', created_at: daysAgo(150) },
-  { id: 'p-009', mrn: 'MRN-40922', first_name: 'Dmitri', last_name: 'Sokolov', sex: 'M', date_of_birth: '1980-11-27', diabetic_since: '2016-04-01', phone: '+1 555 0412', created_at: daysAgo(75) },
-  { id: 'p-010', mrn: 'MRN-19556', first_name: 'Fatima', last_name: 'Bello', sex: 'F', date_of_birth: '1995-08-05', diabetic_since: '2022-12-01', phone: '+1 555 0455', created_at: daysAgo(18) },
+  { id: 'p-001', mrn: 'MRN-48213', first_name: 'Om', last_name: 'Prakash', sex: 'M', date_of_birth: '1958-04-11', diabetic_since: '2005-01-01', phone: '+91 98120 44521', created_at: daysAgo(96) },
+  { id: 'p-002', mrn: 'MRN-71904', first_name: 'Kamla', last_name: 'Devi', sex: 'F', date_of_birth: '1954-09-23', diabetic_since: '2010-06-01', phone: '+91 94160 78832', created_at: daysAgo(140) },
+  { id: 'p-003', mrn: 'MRN-33520', first_name: 'Tara', last_name: 'Chand', sex: 'M', date_of_birth: '1949-12-02', diabetic_since: '1998-03-01', phone: '+91 96500 21943', created_at: daysAgo(220) },
+  { id: 'p-004', mrn: 'MRN-90117', first_name: 'Shanti', last_name: 'Devi', sex: 'F', date_of_birth: '1968-02-17', diabetic_since: '2015-11-01', phone: '+91 98765 43201', created_at: daysAgo(61) },
+  { id: 'p-005', mrn: 'MRN-11288', first_name: 'Sita', last_name: 'Ram', sex: 'M', date_of_birth: '1962-07-30', diabetic_since: '2009-08-01', phone: '+91 90154 66710', created_at: daysAgo(410) },
+  { id: 'p-006', mrn: 'MRN-64470', first_name: 'Radha', last_name: 'Devi', sex: 'F', date_of_birth: '1975-05-19', diabetic_since: '2018-02-01', phone: '+91 92345 11029', created_at: daysAgo(33) },
+  { id: 'p-007', mrn: 'MRN-27615', first_name: 'Bhagwan', last_name: 'Das', sex: 'M', date_of_birth: '1944-10-08', diabetic_since: '1993-05-01', phone: '+91 99870 65340', created_at: daysAgo(300) },
+  { id: 'p-008', mrn: 'MRN-58033', first_name: 'Phoolwati', last_name: 'Devi', sex: 'F', date_of_birth: '1957-03-14', diabetic_since: '2003-09-01', phone: '+91 97654 32109', created_at: daysAgo(150) },
+  { id: 'p-009', mrn: 'MRN-40922', first_name: 'Munshi', last_name: 'Lal', sex: 'M', date_of_birth: '1966-11-27', diabetic_since: '2013-04-01', phone: '+91 93221 87654', created_at: daysAgo(75) },
+  { id: 'p-010', mrn: 'MRN-19556', first_name: 'Sushila', last_name: 'Devi', sex: 'F', date_of_birth: '1980-08-05', diabetic_since: '2020-12-01', phone: '+91 98211 34567', created_at: daysAgo(18) },
 ]
 
 /* ---------------------------------------------------------------- *
@@ -126,16 +123,16 @@ interface ScanSpec {
 const scanSpecs: ScanSpec[] = [
   { id: 's-1042', patient_id: 'p-002', uploaded_by: 'u-003', minsAgo: 4, status: 'REVIEWED', eyes: { OD: 3, OS: 4 } },
   { id: 's-1041', patient_id: 'p-007', uploaded_by: 'u-003', minsAgo: 26, status: 'REVIEWED', eyes: { OD: 4, OS: 3 } },
-  { id: 's-1040', patient_id: 'p-003', uploaded_by: 'u-001', minsAgo: 51, status: 'REVIEWED', eyes: { OD: 2, OS: 3 } },
+  { id: 's-1040', patient_id: 'p-003', uploaded_by: 'u-003', minsAgo: 51, status: 'REVIEWED', eyes: { OD: 2, OS: 3 } },
   { id: 's-1039', patient_id: 'p-001', uploaded_by: 'u-003', minsAgo: 72, status: 'REVIEWED', eyes: { OD: 1, OS: 2 } },
   { id: 's-1038', patient_id: 'p-009', uploaded_by: 'u-003', minsAgo: 88, status: 'REVIEWED', eyes: { OD: 2, OS: 2 } },
-  { id: 's-1037', patient_id: 'p-004', uploaded_by: 'u-002', minsAgo: 121, status: 'REVIEWED', eyes: { OD: 0, OS: 1 } },
+  { id: 's-1037', patient_id: 'p-004', uploaded_by: 'u-003', minsAgo: 121, status: 'REVIEWED', eyes: { OD: 0, OS: 1 } },
   { id: 's-1036', patient_id: 'p-005', uploaded_by: 'u-003', minsAgo: 150, status: 'ANALYZING', eyes: { OD: 2, OS: 2 } },
   { id: 's-1035', patient_id: 'p-006', uploaded_by: 'u-003', minsAgo: 168, status: 'PENDING', eyes: { OD: 1, OS: 0 } },
   {
     id: 's-1034',
     patient_id: 'p-008',
-    uploaded_by: 'u-002',
+    uploaded_by: 'u-003',
     minsAgo: 1440,
     status: 'REVIEWED',
     eyes: { OD: 3, OS: 3 },
@@ -143,7 +140,7 @@ const scanSpecs: ScanSpec[] = [
       agrees: true,
       dx: 'Severe NPDR, both eyes',
       notes: 'Concur with AI grading. Referred to retina clinic; anti-VEGF discussed. Repeat imaging 6 weeks.',
-      doctor: 'Dr. Alicia Smith',
+      doctor: 'Priya Nair',
       minsAgo: 1390,
     },
   },
@@ -158,18 +155,18 @@ const scanSpecs: ScanSpec[] = [
       agrees: false,
       dx: 'No DR, both eyes',
       notes: 'Model flagged mild NPDR OD; on dilated review the temporal spots are drusen, not microaneurysms. Downgraded to no DR. Routine 12-month recall.',
-      doctor: 'Dr. Raymond Okafor',
+      doctor: 'Priya Nair',
       minsAgo: 1550,
     },
   },
   {
     id: 's-1030',
     patient_id: 'p-003',
-    uploaded_by: 'u-001',
+    uploaded_by: 'u-003',
     minsAgo: 1440 * 21,
     status: 'REVIEWED',
     eyes: { OD: 2, OS: 2 },
-    finalized: { agrees: true, dx: 'Moderate NPDR, both eyes', notes: 'Baseline for longitudinal tracking.', doctor: 'Dr. Alicia Smith', minsAgo: 1440 * 21 - 40 },
+    finalized: { agrees: true, dx: 'Moderate NPDR, both eyes', notes: 'Baseline for longitudinal tracking.', doctor: 'Priya Nair', minsAgo: 1440 * 21 - 40 },
   },
   {
     id: 's-1021',
@@ -178,7 +175,7 @@ const scanSpecs: ScanSpec[] = [
     minsAgo: 1440 * 34,
     status: 'REVIEWED',
     eyes: { OD: 2, OS: 3 },
-    finalized: { agrees: true, dx: 'Moderate→Severe NPDR', notes: 'Progression OS since last visit. Tightened glycaemic control advised.', doctor: 'Dr. Alicia Smith', minsAgo: 1440 * 34 - 55 },
+    finalized: { agrees: true, dx: 'Moderate→Severe NPDR', notes: 'Progression OS since last visit. Tightened glycaemic control advised.', doctor: 'Priya Nair', minsAgo: 1440 * 34 - 55 },
   },
   {
     id: 's-1005',
@@ -187,16 +184,16 @@ const scanSpecs: ScanSpec[] = [
     minsAgo: 1440 * 96,
     status: 'REVIEWED',
     eyes: { OD: 1, OS: 1 },
-    finalized: { agrees: true, dx: 'Mild NPDR, both eyes', notes: 'First screening on record.', doctor: 'Dr. Raymond Okafor', minsAgo: 1440 * 96 - 30 },
+    finalized: { agrees: true, dx: 'Mild NPDR, both eyes', notes: 'First screening on record.', doctor: 'Priya Nair', minsAgo: 1440 * 96 - 30 },
   },
   {
     id: 's-0994',
     patient_id: 'p-003',
-    uploaded_by: 'u-001',
+    uploaded_by: 'u-003',
     minsAgo: 1440 * 110,
     status: 'REVIEWED',
     eyes: { OD: 1, OS: 2 },
-    finalized: { agrees: true, dx: 'Mild→Moderate NPDR', notes: 'Early changes OS.', doctor: 'Dr. Alicia Smith', minsAgo: 1440 * 110 - 20 },
+    finalized: { agrees: true, dx: 'Mild→Moderate NPDR', notes: 'Early changes OS.', doctor: 'Priya Nair', minsAgo: 1440 * 110 - 20 },
   },
 ]
 
@@ -261,13 +258,12 @@ export const clinicalNotes: ClinicalNote[] = scanSpecs
   })
 
 /* ---------------------------------------------------------------- *
- * Dashboard aggregates + activity feed
+ * Dashboard aggregates
  * ---------------------------------------------------------------- */
 export const dashboardStats: DashboardStats = {
   pending_reviews: 12,
   scans_today: 45,
   high_risk: 3,
-  avg_turnaround_min: 34,
   severity_distribution: { 0: 18, 1: 11, 2: 9, 3: 5, 4: 2 },
   weekly_volume: [
     { week: 'Jul 14', scans: 168, high_risk: 9 },
@@ -281,15 +277,6 @@ export const dashboardStats: DashboardStats = {
   ],
 }
 
-export const activity: ActivityEvent[] = [
-  { id: 'a1', kind: 'flagged', text: 'Roe, R. — OS graded Proliferative DR (91% conf.)', at: minsAgo(4), scan_id: 's-1042' },
-  { id: 'a2', kind: 'upload', text: 'Nair, P. uploaded a scan for Okonkwo, G.', at: minsAgo(12) },
-  { id: 'a3', kind: 'analyzed', text: 'Scan s-1040 analyzed — Lin, K. (Moderate / Severe)', at: minsAgo(49), scan_id: 's-1040' },
-  { id: 'a4', kind: 'finalized', text: 'Dr. Okafor finalized report for Costa, A.', at: minsAgo(70), scan_id: 's-1034' },
-  { id: 'a5', kind: 'upload', text: 'Nair, P. uploaded a scan for Sokolov, D.', at: minsAgo(90) },
-  { id: 'a6', kind: 'finalized', text: 'Dr. Smith finalized report for Doe, J.', at: minsAgo(1390), scan_id: 's-1033' },
-]
-
 /* ---------------------------------------------------------------- *
  * lookups
  * ---------------------------------------------------------------- */
@@ -302,6 +289,74 @@ export const scansForPatient = (patientId: string) =>
     .filter((s) => s.patient_id === patientId)
     .sort((a, b) => +new Date(b.upload_timestamp) - +new Date(a.upload_timestamp))
 
+/** Adds a patient to the in-memory store — persists for this session only (no backend). */
+export function addPatient(patient: Patient) {
+  patients.push(patient)
+  return patient
+}
+
+/** Weighted so a fresh upload usually reads mild/healthy, with severe cases rarer — for demo variety. */
+function randomSeverity(): SeverityScore {
+  const r = Math.random()
+  if (r < 0.35) return 0
+  if (r < 0.6) return 1
+  if (r < 0.8) return 2
+  if (r < 0.93) return 3
+  return 4
+}
+
+/** Creates a new scan for a patient and adds it to the in-memory store (session only, no backend). */
+export function createUploadedScan(patientId: string, eyes: Eye[], uploadedById: string): Scan {
+  const uploader = users.find((u) => u.id === uploadedById)
+  const scan: Scan = {
+    id: `s-${Date.now()}`,
+    patient_id: patientId,
+    uploaded_by: uploadedById,
+    uploaded_by_name: uploader?.name ?? 'Unknown',
+    upload_timestamp: new Date().toISOString(),
+    status: 'PENDING',
+    eyes,
+    priority_severity: null,
+  }
+  scans.push(scan)
+  return scan
+}
+
+/** Runs the (simulated) AI analysis for a scan created via `createUploadedScan` and stores the result. */
+export function finishAnalysis(scanId: string): AIResult | null {
+  const scan = scans.find((s) => s.id === scanId)
+  if (!scan) return null
+
+  const eyes: AIResult['eyes'] = {}
+  let worst: SeverityScore = 0
+  for (const eye of scan.eyes) {
+    const severity = randomSeverity()
+    if (severity > worst) worst = severity
+    const seed = `${scan.id}-${eye}`
+    eyes[eye] = {
+      eye,
+      severity,
+      confidence: Math.round((0.71 + (severity / 4) * 0.24 + Math.random() * 0.02) * 100) / 100,
+      gradcam_url: `procedural:${seed}:gradcam`,
+      fundus_url: `procedural:${seed}:fundus`,
+      lesions: makeLesions(seed, eye, severity),
+      ai_findings: AI_FINDINGS[severity],
+    }
+  }
+
+  const result: AIResult = {
+    id: `air-${scan.id}`,
+    scan_id: scan.id,
+    ai_version: 'retinex-cnn v3.2.1 (EfficientNet-B4)',
+    processed_at: new Date().toISOString(),
+    eyes,
+  }
+  aiResults.push(result)
+  scan.status = 'REVIEWED'
+  scan.priority_severity = worst
+  return result
+}
+
 export const FINAL_DIAGNOSIS_OPTIONS = [
   'No DR, both eyes',
   'Mild NPDR',
@@ -310,4 +365,26 @@ export const FINAL_DIAGNOSIS_OPTIONS = [
   'Proliferative DR',
   'Diabetic macular edema',
   'Ungradable — repeat imaging',
+  'Other',
 ]
+
+/** Signs off a scan — this is what marks it "screened" in the review queue. */
+export function finalizeNote(input: {
+  scan_id: string
+  agrees_with_ai: boolean
+  final_diagnosis: string
+  notes: string
+}): ClinicalNote {
+  const note: ClinicalNote = {
+    id: `note-${input.scan_id}`,
+    scan_id: input.scan_id,
+    doctor_id: currentUser.id,
+    doctor_name: currentUser.name,
+    agrees_with_ai: input.agrees_with_ai,
+    final_diagnosis: input.final_diagnosis,
+    notes: input.notes,
+    timestamp: new Date().toISOString(),
+  }
+  clinicalNotes.push(note)
+  return note
+}

@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: ['class'],
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
@@ -43,13 +44,13 @@ export default {
         'fade-slide-in-4': 'fadeSlideIn 0.6s ease-out 0.35s both',
       },
       borderRadius: {
-        sm: '4px',
-        md: '8px',
-        lg: '12px',
+        sm: '8px',
+        md: '12px',
+        lg: '18px',
       },
       boxShadow: {
-        card: '0 2px 8px rgb(15 23 42 / 0.05)',
-        panel: '0 1px 2px rgb(15 23 42 / 0.04), 0 12px 32px -12px rgb(15 23 42 / 0.16)',
+        card: '0 2px 10px rgb(15 23 42 / 0.06)',
+        panel: '0 1px 2px rgb(15 23 42 / 0.04), 0 16px 40px -16px rgb(15 23 42 / 0.18)',
       },
     },
   },

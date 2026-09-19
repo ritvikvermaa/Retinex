@@ -14,10 +14,6 @@
 - **Priority Queue**: Automatically moves high-risk patient scans to the top of the ophthalmologist's review queue.
 - **Human-in-the-Loop Review**: Doctors can agree, disagree, or modify the AI's findings, which feeds back into a secure database for future model fine-tuning.
 
-## 4. Patient History & Analytics
-- Longitudinal tracking of a patient's eye health over multiple visits.
-- Visual graphs showing the progression or remission of DR severity over time.
-
-## 5. Security & Auditing
-- Comprehensive audit logs (who viewed which scan and when).
-- Role-Based Access Control (RBAC) ensuring only assigned physicians can view sensitive patient health information (PHI).
+## 4. Patient Review Queue
+- Single view of every patient, showing their most recent scan and status.
+- Filter by status (queued, analyzing, ready for review, not yet screened) and sort by severity, confidence, age, or name.
