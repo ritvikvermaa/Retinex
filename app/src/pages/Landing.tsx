@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import ResponsiveHeroBanner from '../components/ui/responsive-hero-banner'
 import StatsWall from '../components/landing/StatsWall'
 import HowItWorks from '../components/landing/HowItWorks'
@@ -6,8 +7,11 @@ import WorkflowScrub from '../components/landing/WorkflowScrub'
 import CaseGallery from '../components/landing/CaseGallery'
 import ClosingCTA from '../components/landing/ClosingCTA'
 import retinexIcon from '../assets/retinex-icon.png'
+import { createSmoothScroll } from '../lib/scroll'
 
 export default function Landing() {
+  useEffect(() => createSmoothScroll(), [])
+
   return (
     <div className="bg-neutral-950">
       <ResponsiveHeroBanner
