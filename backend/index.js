@@ -1,0 +1,953 @@
+require("dotenv").config();
+
+const express = require("express");
+const cors = require("cors");
+const path = require("path");
+const fs = require("fs");
+const { spawn } = require("child_process");
+
+const { connectDB } = require("./config/db");
+
+const Result = require("./models/Result");
+const { upload } = require("./middleware/upload");
+
+const authRoutes = require("./routes/auth");
+const authMiddleware = require("./middleware/auth");
+
+const { getMockMatlabResult } = require("../MATLAB/mock/mockMatlabResult");
+
+const app = express();
+
+
+// =====================================================
+// Middleware
+// =====================================================
+
+// Frontend dev origins (Vite's default port, plus the next couple it
+// falls back to if 5173 is already in use, and `vite preview`'s port).
+// Auth is Bearer-token-based (Authorization header), not cookies, so
+// credentials/Access-Control-Allow-Credentials isn't required here --
+// only Access-Control-Allow-Headers needs to permit "Authorization",
+// which the cors package does automatically by reflecting whatever the
+// preflight's Access-Control-Request-Headers asks for.
+const ALLOWED_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:5174",
+    "http://127.0.0.1:5174",
+    "http://localhost:4173",
+    "http://127.0.0.1:4173"
+];
+
+app.use(
+    cors({
+        origin: ALLOWED_ORIGINS
+    })
+);
+
+app.use(express.json());
+
+
+// =====================================================
+// Authentication Routes
+// =====================================================
+
+app.use("/api/auth", authRoutes);
+
+
+// =====================================================
+// AI Configuration
+// =====================================================
+
+// AI project folder
+const AI_PROJECT_DIR =
+    process.env.AI_PROJECT_DIR ||
+    "C:/Users/LENOVO/data";
+
+
+// Python executable
+const AI_PYTHON =
+    process.env.AI_PYTHON ||
+    "C:/Users/LENOVO/data/.venv/Scripts/python.exe";
+
+
+// AI inference script
+const AI_SCRIPT =
+    process.env.AI_SCRIPT ||
+    "C:/Users/LENOVO/data/run_inference_pipeline.py";
+
+
+// AI checkpoints directory
+const AI_CHECKPOINTS_DIR =
+    process.env.AI_CHECKPOINTS_DIR ||
+    "C:/Users/LENOVO/data/src/runs";
+
+
+// AI output directory
+const AI_OUTPUT_DIR =
+    process.env.AI_OUTPUT_DIR ||
+    "C:/Users/LENOVO/data/src/runs/pipeline_test";
+
+
+// =====================================================
+// MATLAB Quality/Localization Step
+// =====================================================
+
+// Real `matlab -batch` integration isn't wired in yet (see MATLAB/code/
+// investigation notes) -- until it is, USE_MOCK_MATLAB lets us develop and
+// test the full upload -> quality-check -> AI-pipeline flow without MATLAB
+// installed.
+const USE_MOCK_MATLAB =
+    process.env.USE_MOCK_MATLAB === "true";
+
+
+function runMatlabQualityCheck(imagePath, forcedQuality) {
+
+    if (USE_MOCK_MATLAB) {
+
+        return Promise.resolve(
+            getMockMatlabResult(imagePath, forcedQuality)
+        );
+
+    }
+
+    return Promise.reject(
+        new Error(
+            "Real MATLAB integration is not wired in yet. Set USE_MOCK_MATLAB=true in backend/.env to use the stub."
+        )
+    );
+
+}
+
+
+// =====================================================
+// Path normalization
+// =====================================================
+
+// The Python pipeline writes absolute filesystem paths into its result
+// JSON (they're absolute on its end too, built from AI_OUTPUT_DIR). Store
+// them relative to AI_OUTPUT_DIR instead, so saved Mongo documents aren't
+// tied to one machine's filesystem layout. The asset-serving route
+// re-joins them onto AI_OUTPUT_DIR to resolve an actual file.
+function toRelativeAssetPath(absolutePath) {
+
+    if (!absolutePath) {
+
+        return absolutePath;
+
+    }
+
+    return path
+        .relative(AI_OUTPUT_DIR, absolutePath)
+        .split(path.sep)
+        .join("/");
+
+}
+
+function makeAssetPathsRelative(aiResult) {
+
+    if (aiResult.grad_cam) {
+
+        aiResult.grad_cam.heatmap_path =
+            toRelativeAssetPath(aiResult.grad_cam.heatmap_path);
+
+        aiResult.grad_cam.overlay_path =
+            toRelativeAssetPath(aiResult.grad_cam.overlay_path);
+
+    }
+
+    if (aiResult.lesion_segmentation?.channels) {
+
+        for (const channel of Object.values(
+            aiResult.lesion_segmentation.channels
+        )) {
+
+            channel.mask_path =
+                toRelativeAssetPath(channel.mask_path);
+
+            channel.probability_map_path =
+                toRelativeAssetPath(channel.probability_map_path);
+
+        }
+
+    }
+
+    if (aiResult.vessel_segmentation) {
+
+        aiResult.vessel_segmentation.mask_path =
+            toRelativeAssetPath(aiResult.vessel_segmentation.mask_path);
+
+    }
+
+    return aiResult;
+
+}
+
+
+// =====================================================
+// Run AI Pipeline
+// =====================================================
+
+function runAIPipeline(imagePath, imageId) {
+
+    return new Promise((resolve, reject) => {
+
+        const outputDir = path.join(
+            AI_OUTPUT_DIR,
+            imageId
+        );
+
+
+        console.log("\n======================================");
+        console.log("Starting RetinEx AI pipeline");
+        console.log("Image:", imagePath);
+        console.log("Image ID:", imageId);
+        console.log("Output:", outputDir);
+        console.log("======================================\n");
+
+
+        const args = [
+            AI_SCRIPT,
+            "--image",
+            imagePath,
+            "--checkpoints-dir",
+            AI_CHECKPOINTS_DIR,
+            "--out-dir",
+            outputDir
+        ];
+
+
+        const pythonProcess = spawn(
+            AI_PYTHON,
+            args,
+            {
+                cwd: AI_PROJECT_DIR
+            }
+        );
+
+
+        let stdout = "";
+        let stderr = "";
+
+
+        // ---------------------------------------------
+        // Python standard output
+        // ---------------------------------------------
+
+        pythonProcess.stdout.on("data", (data) => {
+
+            const text = data.toString();
+
+            stdout += text;
+
+            console.log(
+                "[AI]",
+                text.trim()
+            );
+
+        });
+
+
+        // ---------------------------------------------
+        // Python error output
+        // ---------------------------------------------
+
+        pythonProcess.stderr.on("data", (data) => {
+
+            const text = data.toString();
+
+            stderr += text;
+
+            console.error(
+                "[AI ERROR]",
+                text.trim()
+            );
+
+        });
+
+
+        // ---------------------------------------------
+        // Python process error
+        // ---------------------------------------------
+
+        pythonProcess.on("error", (error) => {
+
+            reject(
+                new Error(
+                    `Failed to start AI process: ${error.message}`
+                )
+            );
+
+        });
+
+
+        // ---------------------------------------------
+        // Python process completed
+        // ---------------------------------------------
+
+        pythonProcess.on("close", (code) => {
+
+            console.log(
+                `AI process exited with code ${code}`
+            );
+
+
+            if (code !== 0) {
+
+                return reject(
+                    new Error(
+                        `AI pipeline failed with exit code ${code}\n${stderr}`
+                    )
+                );
+
+            }
+
+
+            // -----------------------------------------
+            // Expected JSON result
+            // -----------------------------------------
+
+            const resultPath = path.join(
+                outputDir,
+                `${imageId}_result.json`
+            );
+
+
+            if (!fs.existsSync(resultPath)) {
+
+                return reject(
+                    new Error(
+                        `AI pipeline completed but result JSON was not found:\n${resultPath}`
+                    )
+                );
+
+            }
+
+
+            try {
+
+                const jsonData = fs.readFileSync(
+                    resultPath,
+                    "utf8"
+                );
+
+
+                const aiResult =
+                    JSON.parse(jsonData);
+
+
+                resolve(
+                    makeAssetPathsRelative(aiResult)
+                );
+
+            } catch (error) {
+
+                reject(
+                    new Error(
+                        `Failed to read AI result JSON: ${error.message}`
+                    )
+                );
+
+            }
+
+        });
+
+    });
+
+}
+
+
+// =====================================================
+// Get AI Result
+// Protected by JWT Authentication
+// =====================================================
+
+app.get(
+    "/api/results/:imageId",
+    authMiddleware,
+    async (req, res) => {
+
+        try {
+
+            const result =
+                await Result.findOne({
+                    image_id: req.params.imageId,
+                    user_id: req.user.userId
+                });
+
+
+            if (!result) {
+
+                return res.status(404).json({
+                    success: false,
+                    error: "Result not found"
+                });
+
+            }
+
+
+            return res.status(200).json(result);
+
+        } catch (err) {
+
+            console.error(
+                "Error fetching result:",
+                err
+            );
+
+
+            return res.status(500).json({
+                success: false,
+                error: err.message
+            });
+
+        }
+
+    }
+);
+
+
+// =====================================================
+// AI Generated Image Assets
+// Protected by JWT Authentication
+// =====================================================
+
+app.get(
+    "/api/results/:imageId/assets/:assetType",
+    authMiddleware,
+    async (req, res) => {
+
+        try {
+
+            const {
+                imageId,
+                assetType
+            } = req.params;
+
+
+            // -----------------------------------------
+            // Verify result belongs to logged-in user
+            // -----------------------------------------
+
+            const result =
+                await Result.findOne({
+                    image_id: imageId,
+                    user_id: req.user.userId
+                });
+
+
+            if (!result) {
+
+                return res.status(404).json({
+                    success: false,
+                    error: "Result not found"
+                });
+
+            }
+
+
+            // -----------------------------------------
+            // Allowed AI assets
+            // -----------------------------------------
+
+            const assetMap = {
+
+                gradcam_heatmap:
+                    result.grad_cam?.heatmap_path,
+
+                gradcam_overlay:
+                    result.grad_cam?.overlay_path,
+
+                microaneurysms:
+                    result.lesion_segmentation
+                        ?.channels
+                        ?.microaneurysms
+                        ?.mask_path,
+
+                haemorrhages:
+                    result.lesion_segmentation
+                        ?.channels
+                        ?.haemorrhages
+                        ?.mask_path,
+
+                hard_exudates:
+                    result.lesion_segmentation
+                        ?.channels
+                        ?.hard_exudates
+                        ?.mask_path,
+
+                soft_exudates:
+                    result.lesion_segmentation
+                        ?.channels
+                        ?.soft_exudates
+                        ?.mask_path,
+
+                vessels:
+                    result.vessel_segmentation
+                        ?.mask_path
+
+            };
+
+
+            // -----------------------------------------
+            // Get requested asset
+            // -----------------------------------------
+
+            const assetPath =
+                assetMap[assetType];
+
+
+            if (!assetPath) {
+
+                return res.status(404).json({
+                    success: false,
+                    error:
+                        "Requested AI asset is not available"
+                });
+
+            }
+
+
+            // -----------------------------------------
+            // Resolve paths
+            // -----------------------------------------
+
+            // path.resolve ignores earlier args once it hits an absolute
+            // one, so this handles both new relative paths (joined onto
+            // AI_OUTPUT_DIR) and legacy absolute paths already in Mongo.
+            const resolvedAssetPath =
+                path.resolve(AI_OUTPUT_DIR, assetPath);
+
+            const resolvedAIOutputDir =
+                path.resolve(AI_OUTPUT_DIR);
+
+
+            // -----------------------------------------
+            // Security check
+            // Make sure file stays inside AI output
+            // directory.
+            // -----------------------------------------
+
+            const relativePath =
+                path.relative(
+                    resolvedAIOutputDir,
+                    resolvedAssetPath
+                );
+
+
+            if (
+                relativePath.startsWith("..") ||
+                path.isAbsolute(relativePath)
+            ) {
+
+                return res.status(403).json({
+                    success: false,
+                    error:
+                        "Access to this file is not allowed"
+                });
+
+            }
+
+
+            // -----------------------------------------
+            // Check physical file
+            // -----------------------------------------
+
+            if (!fs.existsSync(resolvedAssetPath)) {
+
+                return res.status(404).json({
+                    success: false,
+                    error:
+                        "AI image file not found"
+                });
+
+            }
+
+
+            // -----------------------------------------
+            // Send image
+            // -----------------------------------------
+
+            return res.sendFile(
+                resolvedAssetPath
+            );
+
+        } catch (error) {
+
+            console.error(
+                "Error serving AI asset:",
+                error
+            );
+
+
+            return res.status(500).json({
+                success: false,
+                error: error.message
+            });
+
+        }
+
+    }
+);
+
+
+// =====================================================
+// Image Upload + AI Processing
+// Protected by JWT Authentication
+// =====================================================
+
+app.post(
+    "/api/images",
+    authMiddleware,
+    (req, res) => {
+
+        upload.single("image")(
+            req,
+            res,
+            async (err) => {
+
+                // -----------------------------------------
+                // Multer/upload error
+                // -----------------------------------------
+
+                if (err) {
+
+                    return res.status(400).json({
+                        success: false,
+                        error: err.message
+                    });
+
+                }
+
+
+                // -----------------------------------------
+                // No file uploaded
+                // -----------------------------------------
+
+                if (!req.file) {
+
+                    return res.status(400).json({
+                        success: false,
+                        error:
+                            'No file uploaded. Send it as multipart/form-data under the field "image".'
+                    });
+
+                }
+
+
+                try {
+
+                    console.log(
+                        `Image uploaded successfully: ${req.imageId}`
+                    );
+
+
+                    // -------------------------------------
+                    // MATLAB quality check + localization
+                    // -------------------------------------
+
+                    const matlabResult =
+                        await runMatlabQualityCheck(
+                            req.file.path,
+                            req.query.mock_quality
+                        );
+
+
+                    // -------------------------------------
+                    // Reject: skip AI pipeline entirely
+                    // -------------------------------------
+
+                    if (matlabResult.quality === "reject") {
+
+                        const rejectResult = {
+
+                            schema_version: "1.0",
+                            image_id: req.imageId,
+                            user_id: req.user.userId,
+                            processed_at: new Date(),
+
+                            pipeline_status: {
+                                image_quality_assessment: "implemented",
+                                classification: "not_implemented",
+                                grad_cam: "not_implemented",
+                                lesion_segmentation: "not_implemented",
+                                vessel_segmentation: "not_implemented",
+                                optic_disc_localization: "not_implemented",
+                                fovea_localization: "not_implemented",
+                                neovascularization_detection: "not_implemented"
+                            },
+
+                            image_quality: {
+                                status: "implemented",
+                                quality: "reject",
+                                reject_reason: matlabResult.reject_reason,
+                                enhanced_image_path: null
+                            },
+
+                            classification: null,
+                            grad_cam: null,
+                            lesion_segmentation: null,
+                            vessel_segmentation: null,
+                            optic_disc: null,
+                            fovea: null,
+                            neovascularization: null
+
+                        };
+
+
+                        const savedRejectResult =
+                            await Result.findOneAndUpdate(
+                                {
+                                    image_id: req.imageId
+                                },
+                                rejectResult,
+                                {
+                                    new: true,
+                                    upsert: true,
+                                    runValidators: true,
+                                    setDefaultsOnInsert: true
+                                }
+                            );
+
+
+                        return res.status(201).json({
+
+                            success: true,
+
+                            message:
+                                "Image uploaded but rejected by quality check -- AI analysis skipped",
+
+                            image_id:
+                                req.imageId,
+
+                            original_filename:
+                                req.file.originalname,
+
+                            stored_filename:
+                                req.storedFilename,
+
+                            size_bytes:
+                                req.file.size,
+
+                            mime_type:
+                                req.file.mimetype,
+
+                            uploaded_at:
+                                new Date().toISOString(),
+
+                            result:
+                                savedRejectResult
+
+                        });
+
+                    }
+
+
+                    // -------------------------------------
+                    // Run AI pipeline
+                    // -------------------------------------
+
+                    const aiResult =
+                        await runAIPipeline(
+                            matlabResult.image_path,
+                            req.imageId
+                        );
+
+
+                    // -------------------------------------
+                    // Validate image ID
+                    // -------------------------------------
+
+                    if (
+                        aiResult.image_id !==
+                        req.imageId
+                    ) {
+
+                        throw new Error(
+                            "AI result image_id does not match uploaded image_id"
+                        );
+
+                    }
+
+
+                    // -------------------------------------
+                    // Merge MATLAB quality/localization data
+                    // -------------------------------------
+
+                    aiResult.pipeline_status.image_quality_assessment =
+                        "implemented";
+
+                    aiResult.pipeline_status.optic_disc_localization =
+                        "implemented";
+
+                    aiResult.pipeline_status.fovea_localization =
+                        "implemented";
+
+                    aiResult.image_quality = {
+                        status: "implemented",
+                        quality: matlabResult.quality,
+                        reject_reason: null,
+                        enhanced_image_path:
+                            matlabResult.quality === "borderline"
+                                ? matlabResult.image_path
+                                : null
+                    };
+
+                    aiResult.optic_disc = {
+                        status: "implemented",
+                        location: matlabResult.optic_disc
+                    };
+
+                    aiResult.fovea = {
+                        status: "implemented",
+                        location: matlabResult.fovea
+                    };
+
+
+                    // -------------------------------------
+                    // Attach authenticated user
+                    // -------------------------------------
+
+                    aiResult.user_id =
+                        req.user.userId;
+
+
+                    // -------------------------------------
+                    // Save AI result in MongoDB
+                    // -------------------------------------
+
+                    const savedResult =
+                        await Result.findOneAndUpdate(
+                            {
+                                image_id:
+                                    req.imageId
+                            },
+                            aiResult,
+                            {
+                                new: true,
+                                upsert: true,
+                                runValidators: true,
+                                setDefaultsOnInsert: true
+                            }
+                        );
+
+
+                    // -------------------------------------
+                    // Successful response
+                    // -------------------------------------
+
+                    return res.status(201).json({
+
+                        success: true,
+
+                        message:
+                            "Image uploaded and AI analysis completed successfully",
+
+                        image_id:
+                            req.imageId,
+
+                        original_filename:
+                            req.file.originalname,
+
+                        stored_filename:
+                            req.storedFilename,
+
+                        size_bytes:
+                            req.file.size,
+
+                        mime_type:
+                            req.file.mimetype,
+
+                        uploaded_at:
+                            new Date().toISOString(),
+
+                        result:
+                            savedResult
+
+                    });
+
+
+                } catch (error) {
+
+                    console.error(
+                        "\nAI processing error:",
+                        error
+                    );
+
+
+                    return res.status(500).json({
+
+                        success: false,
+
+                        error:
+                            "Image uploaded but AI processing failed",
+
+                        details:
+                            error.message,
+
+                        image_id:
+                            req.imageId
+
+                    });
+
+                }
+
+            }
+        );
+
+    }
+);
+
+
+// =====================================================
+// Health Check
+// =====================================================
+
+app.get(
+    "/health",
+    (req, res) => {
+
+        res.json({
+
+            status: "healthy",
+
+            timestamp:
+                new Date().toISOString()
+
+        });
+
+    }
+);
+
+
+// =====================================================
+// Start Server
+// =====================================================
+
+const PORT =
+    process.env.PORT || 3000;
+
+
+connectDB()
+    .then(() => {
+
+        app.listen(
+            PORT,
+            () => {
+
+                console.log(
+                    `RetinEx backend listening on port ${PORT}`
+                );
+
+            }
+        );
+
+    })
+    .catch((err) => {
+
+        console.error(
+            "Failed to start server:",
+            err
+        );
+
+    });
