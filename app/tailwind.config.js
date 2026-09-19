@@ -29,11 +29,16 @@ export default {
         sans: ['Inter', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'Menlo', 'monospace'],
         'instrument-serif': ['"Instrument Serif"', 'Georgia', 'serif'],
+        display: ['"Archivo Black"', '"Inter"', 'system-ui', 'sans-serif'],
       },
       keyframes: {
         fadeSlideIn: {
           from: { opacity: '0', transform: 'translateY(20px)' },
           to: { opacity: '1', transform: 'translateY(0)' },
+        },
+        marqueeScroll: {
+          from: { transform: 'translateX(0)' },
+          to: { transform: 'translateX(-50%)' },
         },
       },
       animation: {
@@ -42,6 +47,8 @@ export default {
         'fade-slide-in-2': 'fadeSlideIn 0.6s ease-out 0.15s both',
         'fade-slide-in-3': 'fadeSlideIn 0.6s ease-out 0.25s both',
         'fade-slide-in-4': 'fadeSlideIn 0.6s ease-out 0.35s both',
+        // headline stats carousel in StatsWall — continuous edge-to-edge loop
+        'marquee-scroll': 'marqueeScroll 26s linear infinite',
       },
       borderRadius: {
         sm: '8px',

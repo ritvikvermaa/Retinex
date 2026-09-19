@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@300;400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -86,6 +86,14 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* GSAP ScrollTrigger's auto-generated pin-spacer wrapper doesn't inherit the
+   pinned element's background, which can flash the page's default (light)
+   background through the gap it reserves. Every pin on this app lives on the
+   all-dark Landing page, so pin it dark too. */
+.pin-spacer {
+  background-color: #0a0a0a;
 }
 
 @media (prefers-reduced-motion: reduce) {

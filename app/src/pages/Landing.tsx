@@ -1,26 +1,40 @@
 import ResponsiveHeroBanner from '../components/ui/responsive-hero-banner'
+import StatsWall from '../components/landing/StatsWall'
+import HowItWorks from '../components/landing/HowItWorks'
+import TeamRoles from '../components/landing/TeamRoles'
+import WorkflowScrub from '../components/landing/WorkflowScrub'
+import CaseGallery from '../components/landing/CaseGallery'
+import ClosingCTA from '../components/landing/ClosingCTA'
 import retinexIcon from '../assets/retinex-icon.png'
 
 export default function Landing() {
   return (
-    <ResponsiveHeroBanner
-      logo={
-        <span className="flex items-center gap-2 text-lg font-semibold tracking-tight text-white">
-          <img src={retinexIcon} alt="" className="h-8 w-8" />
-          Retinex
-        </span>
-      }
-      badgeText=""
-      title="Clarity in every scan."
-      titleLine2="Confidence in every diagnosis."
-      description="Retinex is an advanced clinical tool that analyzes fundus images in seconds. It delivers an immediate ICDR severity grade, an interactive 3D lesion map, and comprehensive diagnostic reports to streamline your clinical workflow."
-      primaryButtonText="Open workstation"
-      primaryButtonHref="/dashboard"
-      secondaryButtonText=""
-      ctaButtonText="Open workstation"
-      ctaButtonHref="/dashboard"
-      navLinks={[]}
-      partners={[]}
-    />
+    <div className="bg-neutral-950">
+      <ResponsiveHeroBanner
+        logo={
+          <span className="flex items-center gap-2 text-lg font-semibold tracking-tight text-white">
+            <img src={retinexIcon} alt="" className="h-8 w-8" />
+            Retinex
+          </span>
+        }
+        badgeText=""
+        title="Clarity in every scan."
+        titleLine2="Confidence in every diagnosis."
+        description="RetinEx is a Smart India Hackathon 2026 prototype: a MATLAB + deep-learning pipeline that grades diabetic retinopathy severity, maps lesions in 3D, and reports its own results against held-out clinical data — caveats included."
+        primaryButtonText="Open workstation"
+        primaryButtonHref="/dashboard"
+        secondaryButtonText=""
+        ctaButtonText="Open workstation"
+        ctaButtonHref="/dashboard"
+        navLinks={[]}
+        partners={[]}
+      />
+      <StatsWall />
+      <HowItWorks />
+      <WorkflowScrub />
+      <TeamRoles />
+      <CaseGallery />
+      <ClosingCTA />
+    </div>
   )
 }
