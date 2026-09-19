@@ -317,4 +317,13 @@ const ResultSchema = new Schema(
     }
 );
 
-module.exports = mongoose.model("Result", ResultSchema);
+const ResultModel = mongoose.model("Result", ResultSchema);
+
+// Exposes the raw schema (in addition to the compiled model, exported as
+// before) so it can be embedded as a sub-schema elsewhere -- e.g.
+// models/Visit.js reuses this exact shape for its od/os fields instead of
+// redefining every field. Purely additive: existing `require("./Result")`
+// callers still get the same working Model, unchanged.
+ResultModel.ResultSchema = ResultSchema;
+
+module.exports = ResultModel;

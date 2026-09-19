@@ -4,12 +4,14 @@ const express = require("express");
 const cors = require("cors");
 const path = require("path");
 const fs = require("fs");
+const crypto = require("crypto");
 const { spawn } = require("child_process");
 
 const { connectDB } = require("./config/db");
 
 const Result = require("./models/Result");
-const { upload } = require("./middleware/upload");
+const Visit = require("./models/Visit");
+const { upload, uploadVisit } = require("./middleware/upload");
 
 const authRoutes = require("./routes/auth");
 const authMiddleware = require("./middleware/auth");
@@ -498,6 +500,213 @@ function runAIPipeline(imagePath, imageId) {
 
 
 // =====================================================
+// Process a single image end-to-end (MATLAB + AI pipeline)
+// =====================================================
+
+// Shared by POST /api/images (single image) and POST /api/visits (one
+// call per uploaded eye) so the MATLAB/AI orchestration isn't duplicated.
+// Returns the same result-object shape either route ends up persisting;
+// does NOT save anything to Mongo itself -- callers decide where it goes
+// (a top-level Result document, or nested under a Visit's od/os).
+async function processImageForResult(imagePath, imageId, userId, mockQuality) {
+
+    const matlabResult = await runMatlabQualityCheck(
+        imagePath,
+        mockQuality,
+        imageId
+    );
+
+    if (matlabResult.quality === "reject") {
+
+        return {
+
+            schema_version: "1.0",
+            image_id: imageId,
+            user_id: userId,
+            processed_at: new Date(),
+
+            pipeline_status: {
+                image_quality_assessment: "implemented",
+                classification: "not_implemented",
+                grad_cam: "not_implemented",
+                lesion_segmentation: "not_implemented",
+                vessel_segmentation: "not_implemented",
+                optic_disc_localization: "not_implemented",
+                fovea_localization: "not_implemented",
+                neovascularization_detection: "not_implemented"
+            },
+
+            image_quality: {
+                status: "implemented",
+                quality: "reject",
+                reject_reason: matlabResult.reject_reason,
+                enhanced_image_path: null
+            },
+
+            classification: null,
+            grad_cam: null,
+            lesion_segmentation: null,
+            vessel_segmentation: null,
+            optic_disc: null,
+            fovea: null,
+            neovascularization: null
+
+        };
+
+    }
+
+    const aiResult = await runAIPipeline(
+        matlabResult.image_path,
+        imageId
+    );
+
+    // Python names its image_id after the basename of the --image path it
+    // was given, which is "<imageId>" for an untouched upload but
+    // "<imageId>_enhanced" once MATLAB has enhanced it -- so a prefix
+    // match is used instead of exact equality.
+    if (
+        !aiResult.image_id ||
+        !aiResult.image_id.startsWith(imageId)
+    ) {
+
+        throw new Error(
+            "AI result image_id does not match uploaded image_id"
+        );
+
+    }
+
+    aiResult.pipeline_status.image_quality_assessment = "implemented";
+    aiResult.pipeline_status.optic_disc_localization = "implemented";
+    aiResult.pipeline_status.fovea_localization = "implemented";
+
+    aiResult.image_quality = {
+        status: "implemented",
+        quality: matlabResult.quality,
+        reject_reason: null,
+        enhanced_image_path:
+            matlabResult.quality === "borderline"
+                ? matlabResult.image_path
+                : null
+    };
+
+    aiResult.optic_disc = {
+        status: "implemented",
+        location: matlabResult.optic_disc
+    };
+
+    aiResult.fovea = {
+        status: "implemented",
+        location: matlabResult.fovea
+    };
+
+    aiResult.user_id = userId;
+
+    // findOneAndUpdate (single-image route) / assignment onto Visit.od|os
+    // both persist this object's image_id as-is, so force it back to the
+    // canonical id here rather than leaving Python's possibly-suffixed
+    // echo in place.
+    aiResult.image_id = imageId;
+
+    return aiResult;
+
+}
+
+
+// =====================================================
+// AI asset path resolution + file serving
+// =====================================================
+
+// Shared by the single-image and visit asset routes.
+function getAssetPathForType(resultDoc, assetType) {
+
+    const assetMap = {
+
+        gradcam_heatmap:
+            resultDoc.grad_cam?.heatmap_path,
+
+        gradcam_overlay:
+            resultDoc.grad_cam?.overlay_path,
+
+        microaneurysms:
+            resultDoc.lesion_segmentation
+                ?.channels
+                ?.microaneurysms
+                ?.mask_path,
+
+        haemorrhages:
+            resultDoc.lesion_segmentation
+                ?.channels
+                ?.haemorrhages
+                ?.mask_path,
+
+        hard_exudates:
+            resultDoc.lesion_segmentation
+                ?.channels
+                ?.hard_exudates
+                ?.mask_path,
+
+        soft_exudates:
+            resultDoc.lesion_segmentation
+                ?.channels
+                ?.soft_exudates
+                ?.mask_path,
+
+        vessels:
+            resultDoc.vessel_segmentation
+                ?.mask_path
+
+    };
+
+    return assetMap[assetType] || null;
+
+}
+
+function sendAssetFile(res, assetPath) {
+
+    // path.resolve ignores earlier args once it hits an absolute one, so
+    // this handles both new relative paths (joined onto AI_OUTPUT_DIR)
+    // and legacy absolute paths already in Mongo.
+    const resolvedAssetPath =
+        path.resolve(AI_OUTPUT_DIR, assetPath);
+
+    const resolvedAIOutputDir =
+        path.resolve(AI_OUTPUT_DIR);
+
+    const relativePath =
+        path.relative(
+            resolvedAIOutputDir,
+            resolvedAssetPath
+        );
+
+    if (
+        relativePath.startsWith("..") ||
+        path.isAbsolute(relativePath)
+    ) {
+
+        return res.status(403).json({
+            success: false,
+            error:
+                "Access to this file is not allowed"
+        });
+
+    }
+
+    if (!fs.existsSync(resolvedAssetPath)) {
+
+        return res.status(404).json({
+            success: false,
+            error:
+                "AI image file not found"
+        });
+
+    }
+
+    return res.sendFile(resolvedAssetPath);
+
+}
+
+
+// =====================================================
 // Get AI Result
 // Protected by JWT Authentication
 // =====================================================
@@ -587,54 +796,11 @@ app.get(
 
 
             // -----------------------------------------
-            // Allowed AI assets
-            // -----------------------------------------
-
-            const assetMap = {
-
-                gradcam_heatmap:
-                    result.grad_cam?.heatmap_path,
-
-                gradcam_overlay:
-                    result.grad_cam?.overlay_path,
-
-                microaneurysms:
-                    result.lesion_segmentation
-                        ?.channels
-                        ?.microaneurysms
-                        ?.mask_path,
-
-                haemorrhages:
-                    result.lesion_segmentation
-                        ?.channels
-                        ?.haemorrhages
-                        ?.mask_path,
-
-                hard_exudates:
-                    result.lesion_segmentation
-                        ?.channels
-                        ?.hard_exudates
-                        ?.mask_path,
-
-                soft_exudates:
-                    result.lesion_segmentation
-                        ?.channels
-                        ?.soft_exudates
-                        ?.mask_path,
-
-                vessels:
-                    result.vessel_segmentation
-                        ?.mask_path
-
-            };
-
-
-            // -----------------------------------------
             // Get requested asset
             // -----------------------------------------
 
             const assetPath =
-                assetMap[assetType];
+                getAssetPathForType(result, assetType);
 
 
             if (!assetPath) {
@@ -649,68 +815,10 @@ app.get(
 
 
             // -----------------------------------------
-            // Resolve paths
+            // Resolve, security-check, and send
             // -----------------------------------------
 
-            // path.resolve ignores earlier args once it hits an absolute
-            // one, so this handles both new relative paths (joined onto
-            // AI_OUTPUT_DIR) and legacy absolute paths already in Mongo.
-            const resolvedAssetPath =
-                path.resolve(AI_OUTPUT_DIR, assetPath);
-
-            const resolvedAIOutputDir =
-                path.resolve(AI_OUTPUT_DIR);
-
-
-            // -----------------------------------------
-            // Security check
-            // Make sure file stays inside AI output
-            // directory.
-            // -----------------------------------------
-
-            const relativePath =
-                path.relative(
-                    resolvedAIOutputDir,
-                    resolvedAssetPath
-                );
-
-
-            if (
-                relativePath.startsWith("..") ||
-                path.isAbsolute(relativePath)
-            ) {
-
-                return res.status(403).json({
-                    success: false,
-                    error:
-                        "Access to this file is not allowed"
-                });
-
-            }
-
-
-            // -----------------------------------------
-            // Check physical file
-            // -----------------------------------------
-
-            if (!fs.existsSync(resolvedAssetPath)) {
-
-                return res.status(404).json({
-                    success: false,
-                    error:
-                        "AI image file not found"
-                });
-
-            }
-
-
-            // -----------------------------------------
-            // Send image
-            // -----------------------------------------
-
-            return res.sendFile(
-                resolvedAssetPath
-            );
+            return sendAssetFile(res, assetPath);
 
         } catch (error) {
 
@@ -783,201 +891,21 @@ app.post(
 
 
                     // -------------------------------------
-                    // MATLAB quality check + localization
+                    // MATLAB quality check + AI pipeline
+                    // (shared with POST /api/visits)
                     // -------------------------------------
 
-                    const matlabResult =
-                        await runMatlabQualityCheck(
+                    const resultObject =
+                        await processImageForResult(
                             req.file.path,
-                            req.query.mock_quality,
-                            req.imageId
+                            req.imageId,
+                            req.user.userId,
+                            req.query.mock_quality
                         );
 
 
                     // -------------------------------------
-                    // Reject: skip AI pipeline entirely
-                    // -------------------------------------
-
-                    if (matlabResult.quality === "reject") {
-
-                        const rejectResult = {
-
-                            schema_version: "1.0",
-                            image_id: req.imageId,
-                            user_id: req.user.userId,
-                            processed_at: new Date(),
-
-                            pipeline_status: {
-                                image_quality_assessment: "implemented",
-                                classification: "not_implemented",
-                                grad_cam: "not_implemented",
-                                lesion_segmentation: "not_implemented",
-                                vessel_segmentation: "not_implemented",
-                                optic_disc_localization: "not_implemented",
-                                fovea_localization: "not_implemented",
-                                neovascularization_detection: "not_implemented"
-                            },
-
-                            image_quality: {
-                                status: "implemented",
-                                quality: "reject",
-                                reject_reason: matlabResult.reject_reason,
-                                enhanced_image_path: null
-                            },
-
-                            classification: null,
-                            grad_cam: null,
-                            lesion_segmentation: null,
-                            vessel_segmentation: null,
-                            optic_disc: null,
-                            fovea: null,
-                            neovascularization: null
-
-                        };
-
-
-                        const savedRejectResult =
-                            await Result.findOneAndUpdate(
-                                {
-                                    image_id: req.imageId
-                                },
-                                rejectResult,
-                                {
-                                    new: true,
-                                    upsert: true,
-                                    runValidators: true,
-                                    setDefaultsOnInsert: true
-                                }
-                            );
-
-
-                        return res.status(201).json({
-
-                            success: true,
-
-                            message:
-                                "Image uploaded but rejected by quality check -- AI analysis skipped",
-
-                            image_id:
-                                req.imageId,
-
-                            original_filename:
-                                req.file.originalname,
-
-                            stored_filename:
-                                req.storedFilename,
-
-                            size_bytes:
-                                req.file.size,
-
-                            mime_type:
-                                req.file.mimetype,
-
-                            uploaded_at:
-                                new Date().toISOString(),
-
-                            result:
-                                savedRejectResult
-
-                        });
-
-                    }
-
-
-                    // -------------------------------------
-                    // Run AI pipeline
-                    // -------------------------------------
-
-                    const aiResult =
-                        await runAIPipeline(
-                            matlabResult.image_path,
-                            req.imageId
-                        );
-
-
-                    // -------------------------------------
-                    // Validate image ID
-                    // -------------------------------------
-
-                    // Python names its image_id after the basename of the
-                    // --image path it was given, which is "<imageId>" for
-                    // an untouched upload but "<imageId>_enhanced" once
-                    // MATLAB has enhanced it -- so a prefix match is used
-                    // instead of exact equality. outputDir is already
-                    // scoped to this imageId and the glob above guarantees
-                    // exactly one result file, so this remains a safe
-                    // sanity check rather than the sole guard against
-                    // cross-image contamination.
-                    if (
-                        !aiResult.image_id ||
-                        !aiResult.image_id.startsWith(req.imageId)
-                    ) {
-
-                        throw new Error(
-                            "AI result image_id does not match uploaded image_id"
-                        );
-
-                    }
-
-
-                    // -------------------------------------
-                    // Merge MATLAB quality/localization data
-                    // -------------------------------------
-
-                    aiResult.pipeline_status.image_quality_assessment =
-                        "implemented";
-
-                    aiResult.pipeline_status.optic_disc_localization =
-                        "implemented";
-
-                    aiResult.pipeline_status.fovea_localization =
-                        "implemented";
-
-                    aiResult.image_quality = {
-                        status: "implemented",
-                        quality: matlabResult.quality,
-                        reject_reason: null,
-                        enhanced_image_path:
-                            matlabResult.quality === "borderline"
-                                ? matlabResult.image_path
-                                : null
-                    };
-
-                    aiResult.optic_disc = {
-                        status: "implemented",
-                        location: matlabResult.optic_disc
-                    };
-
-                    aiResult.fovea = {
-                        status: "implemented",
-                        location: matlabResult.fovea
-                    };
-
-
-                    // -------------------------------------
-                    // Attach authenticated user
-                    // -------------------------------------
-
-                    aiResult.user_id =
-                        req.user.userId;
-
-
-                    // -------------------------------------
-                    // Force canonical image ID
-                    // -------------------------------------
-
-                    // aiResult.image_id echoes Python's --image basename,
-                    // which is "<imageId>_enhanced" after MATLAB
-                    // enhancement. findOneAndUpdate below replaces the
-                    // whole document with aiResult, so without this the
-                    // persisted document would be keyed by the wrong
-                    // image_id and become unreachable via req.imageId.
-                    aiResult.image_id =
-                        req.imageId;
-
-
-                    // -------------------------------------
-                    // Save AI result in MongoDB
+                    // Save result in MongoDB
                     // -------------------------------------
 
                     const savedResult =
@@ -986,7 +914,7 @@ app.post(
                                 image_id:
                                     req.imageId
                             },
-                            aiResult,
+                            resultObject,
                             {
                                 new: true,
                                 upsert: true,
@@ -997,15 +925,20 @@ app.post(
 
 
                     // -------------------------------------
-                    // Successful response
+                    // Response
                     // -------------------------------------
+
+                    const isReject =
+                        resultObject.image_quality.quality === "reject";
 
                     return res.status(201).json({
 
                         success: true,
 
                         message:
-                            "Image uploaded and AI analysis completed successfully",
+                            isReject
+                                ? "Image uploaded but rejected by quality check -- AI analysis skipped"
+                                : "Image uploaded and AI analysis completed successfully",
 
                         image_id:
                             req.imageId,
@@ -1058,6 +991,356 @@ app.post(
 
             }
         );
+
+    }
+);
+
+
+// =====================================================
+// Two-Eye Visit Upload + AI Processing
+// Protected by JWT Authentication
+// =====================================================
+
+// New, separate flow alongside POST /api/images -- does not replace it.
+// Accepts up to two files ("image_od"/"image_os"), runs each through the
+// same processImageForResult() used by /api/images, and saves both
+// results nested under a single Visit document instead of two separate
+// Result documents.
+app.post(
+    "/api/visits",
+    authMiddleware,
+    (req, res) => {
+
+        uploadVisit.fields([
+            { name: "image_od", maxCount: 1 },
+            { name: "image_os", maxCount: 1 }
+        ])(
+            req,
+            res,
+            async (err) => {
+
+                // -----------------------------------------
+                // Multer/upload error
+                // -----------------------------------------
+
+                if (err) {
+
+                    return res.status(400).json({
+                        success: false,
+                        error: err.message
+                    });
+
+                }
+
+
+                const files = req.files || {};
+                const odFile = files.image_od?.[0] || null;
+                const osFile = files.image_os?.[0] || null;
+
+
+                // -----------------------------------------
+                // No file uploaded
+                // -----------------------------------------
+
+                if (!odFile && !osFile) {
+
+                    return res.status(400).json({
+                        success: false,
+                        error:
+                            'No file uploaded. Send at least one of "image_od"/"image_os" as multipart/form-data.'
+                    });
+
+                }
+
+
+                const visitId = crypto.randomUUID();
+
+                try {
+
+                    console.log(
+                        `Visit uploaded: ${visitId} (od: ${odFile ? "yes" : "no"}, os: ${osFile ? "yes" : "no"})`
+                    );
+
+
+                    // -------------------------------------
+                    // Process each uploaded eye
+                    // -------------------------------------
+
+                    // TODO: process sequentially until MATLAB
+                    // concurrent-session support is confirmed on this
+                    // machine -- two simultaneous `matlab -batch`
+                    // processes may not be supported by the current
+                    // license. Can parallelize with Promise.all once
+                    // verified.
+
+                    let odResult = null;
+                    let osResult = null;
+
+                    if (odFile) {
+
+                        const odImageId =
+                            req.eyeUploads.image_od.imageId;
+
+                        odResult =
+                            await processImageForResult(
+                                odFile.path,
+                                odImageId,
+                                req.user.userId,
+                                req.query.mock_quality
+                            );
+
+                    }
+
+                    if (osFile) {
+
+                        const osImageId =
+                            req.eyeUploads.image_os.imageId;
+
+                        osResult =
+                            await processImageForResult(
+                                osFile.path,
+                                osImageId,
+                                req.user.userId,
+                                req.query.mock_quality
+                            );
+
+                    }
+
+
+                    // -------------------------------------
+                    // Save visit in MongoDB
+                    // -------------------------------------
+
+                    const savedVisit =
+                        await Visit.findOneAndUpdate(
+                            {
+                                visit_id: visitId
+                            },
+                            {
+                                visit_id: visitId,
+                                user_id: req.user.userId,
+                                created_at: new Date(),
+                                od: odResult,
+                                os: osResult
+                            },
+                            {
+                                new: true,
+                                upsert: true,
+                                runValidators: true,
+                                setDefaultsOnInsert: true
+                            }
+                        );
+
+
+                    // -------------------------------------
+                    // Response
+                    // -------------------------------------
+
+                    return res.status(201).json({
+
+                        success: true,
+
+                        message:
+                            "Visit uploaded and processed",
+
+                        visit_id:
+                            visitId,
+
+                        od:
+                            savedVisit.od,
+
+                        os:
+                            savedVisit.os
+
+                    });
+
+
+                } catch (error) {
+
+                    console.error(
+                        "\nVisit processing error:",
+                        error
+                    );
+
+
+                    return res.status(500).json({
+
+                        success: false,
+
+                        error:
+                            "Visit uploaded but processing failed",
+
+                        details:
+                            error.message,
+
+                        visit_id:
+                            visitId
+
+                    });
+
+                }
+
+            }
+        );
+
+    }
+);
+
+
+// =====================================================
+// Get Visit
+// Protected by JWT Authentication
+// =====================================================
+
+app.get(
+    "/api/visits/:visitId",
+    authMiddleware,
+    async (req, res) => {
+
+        try {
+
+            const visit =
+                await Visit.findOne({
+                    visit_id: req.params.visitId,
+                    user_id: req.user.userId
+                });
+
+
+            if (!visit) {
+
+                return res.status(404).json({
+                    success: false,
+                    error: "Visit not found"
+                });
+
+            }
+
+
+            return res.status(200).json(visit);
+
+        } catch (err) {
+
+            console.error(
+                "Error fetching visit:",
+                err
+            );
+
+
+            return res.status(500).json({
+                success: false,
+                error: err.message
+            });
+
+        }
+
+    }
+);
+
+
+// =====================================================
+// Two-Eye Visit AI Generated Image Assets
+// Protected by JWT Authentication
+// =====================================================
+
+app.get(
+    "/api/visits/:visitId/assets/:eye/:assetType",
+    authMiddleware,
+    async (req, res) => {
+
+        try {
+
+            const {
+                visitId,
+                eye,
+                assetType
+            } = req.params;
+
+
+            if (eye !== "od" && eye !== "os") {
+
+                return res.status(404).json({
+                    success: false,
+                    error:
+                        'Invalid eye -- must be "od" or "os"'
+                });
+
+            }
+
+
+            // -----------------------------------------
+            // Verify visit belongs to logged-in user
+            // -----------------------------------------
+
+            const visit =
+                await Visit.findOne({
+                    visit_id: visitId,
+                    user_id: req.user.userId
+                });
+
+
+            if (!visit) {
+
+                return res.status(404).json({
+                    success: false,
+                    error: "Visit not found"
+                });
+
+            }
+
+
+            const eyeResult = visit[eye];
+
+
+            if (!eyeResult) {
+
+                return res.status(404).json({
+                    success: false,
+                    error:
+                        `No result for eye "${eye}" on this visit`
+                });
+
+            }
+
+
+            // -----------------------------------------
+            // Get requested asset
+            // -----------------------------------------
+
+            const assetPath =
+                getAssetPathForType(eyeResult, assetType);
+
+
+            if (!assetPath) {
+
+                return res.status(404).json({
+                    success: false,
+                    error:
+                        "Requested AI asset is not available"
+                });
+
+            }
+
+
+            // -----------------------------------------
+            // Resolve, security-check, and send
+            // -----------------------------------------
+
+            return sendAssetFile(res, assetPath);
+
+        } catch (error) {
+
+            console.error(
+                "Error serving visit AI asset:",
+                error
+            );
+
+
+            return res.status(500).json({
+                success: false,
+                error: error.message
+            });
+
+        }
 
     }
 );

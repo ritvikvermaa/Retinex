@@ -21,9 +21,12 @@ import { WeeklyVolumeChart, SeverityDistribution } from '../components/ui/Charts
 import { useAsync } from '../lib/hooks'
 import { age, fullName, pct, relativeTime } from '../lib/format'
 import { dashboardApi, patientsApi, scansApi } from '../api/client'
-import { currentUser, patients } from '../data/mockDb'
+import { currentUser } from '../data/mockDb'
 import type { QueueItem, SeverityScore } from '../types'
 import { SEVERITY_SHORT } from '../types'
+import { uploadVisit } from '../api/realApi'
+import { getToken } from '../lib/auth'
+import { addVisitHistoryEntry, getVisitHistory, type RealVisitHistoryEntry } from '../lib/history'
 
 type StatusFilter = 'ALL' | 'SCREENED' | 'NOT_SCREENED'
 type AgeFilter = 'ALL' | 'UNDER_60' | '60_69' | '70_PLUS'
@@ -78,9 +81,57 @@ export default function Dashboard() {
       )}
 
       <div className="mt-4">
+        <RecentRealVisits />
+      </div>
+
+      <div className="mt-4">
         <ReviewQueue />
       </div>
     </AppShell>
+  )
+}
+
+// Local-only list of real (non-mock) two-eye visits uploaded through the
+// card above, reusing the same localStorage history used by
+// RealVisitUpload.tsx. Deliberately separate from the mock Review Queue
+// below -- a real Visit has no Patient/MRN/DOB, so its columns can't be
+// merged into that table without fabricating data. This is a stand-in
+// for a real "list my visits" backend endpoint, which is out of scope
+// for now (session/browser-local only, not shared across devices).
+function RecentRealVisits() {
+  const [history] = useState<RealVisitHistoryEntry[]>(() => getVisitHistory())
+
+  if (history.length === 0) return null
+
+  return (
+    <section className="panel overflow-hidden">
+      <div className="border-b border-border px-4 py-3">
+        <h2 className="text-sm font-semibold">Recent real visits</h2>
+        <p className="mt-0.5 text-xs text-muted">
+          Real uploads processed by the actual backend/MATLAB/AI pipeline — stored locally in this
+          browser, separate from the mock review queue below.
+        </p>
+      </div>
+      <ul className="divide-y divide-border">
+        {history.map((h) => (
+          <li key={h.visit_id}>
+            <Link
+              to={`/visits/${h.visit_id}`}
+              className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-surface-2"
+            >
+              <div className="min-w-0">
+                <p className="mono-id truncate">{h.visit_id}</p>
+                <p className="text-[11px] text-muted">{new Date(h.uploaded_at).toLocaleString()}</p>
+              </div>
+              <div className="shrink-0 text-right text-xs">
+                <p className="text-fg">OD: {h.od_quality ?? '—'}</p>
+                <p className="text-muted">OS: {h.os_quality ?? '—'}</p>
+              </div>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -393,12 +444,17 @@ function AddPatientModal({ onClose, onAdded }: { onClose: () => void; onAdded: (
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png']
 
+// Real (not mock) upload: calls the actual backend's POST /api/visits --
+// same call RealVisitUpload.tsx makes -- and lands on that real visit's
+// diagnostic viewer (/visits/:visitId) rather than rendering inline here.
+// DiagnosticViewer/ViewerBody/Fundus.tsx are untouched and never see this
+// data; this card is purely a second entry point into the already-built
+// real visit flow.
 function UploadScanCard() {
   const navigate = useNavigate()
-  const [patientId, setPatientId] = useState('')
   const [rightEyeFile, setRightEyeFile] = useState<File | null>(null)
   const [leftEyeFile, setLeftEyeFile] = useState<File | null>(null)
-  const [phase, setPhase] = useState<'idle' | 'uploading' | 'analyzing' | 'error'>('idle')
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   function pickFile(file: File | undefined, setFile: (f: File | null) => void) {
@@ -415,36 +471,53 @@ function UploadScanCard() {
     setFile(file)
   }
 
-  const ready = !!patientId && !!rightEyeFile && !!leftEyeFile
+  // At least one eye, matching what the real backend actually requires --
+  // the mock version demanded both, which was an artificial restriction.
+  const ready = !!rightEyeFile || !!leftEyeFile
 
   async function handleUpload() {
     if (!ready) return
     setError(null)
+
+    const token = getToken()
+    if (!token) {
+      navigate('/login')
+      return
+    }
+
     try {
-      setPhase('uploading')
-      const { scan_id } = await scansApi.upload({ patient_id: patientId, eyes: ['OD', 'OS'] })
-      setPhase('analyzing')
-      await scansApi.analyze(scan_id)
-      navigate(`/scans/${scan_id}`)
-    } catch {
-      setPhase('error')
-      setError('Something went wrong. Please try again.')
+      setBusy(true)
+      const res = await uploadVisit(rightEyeFile, leftEyeFile, token)
+      addVisitHistoryEntry({
+        visit_id: res.visit_id,
+        uploaded_at: new Date().toISOString(),
+        od_quality: res.od?.image_quality.quality ?? null,
+        os_quality: res.os?.image_quality.quality ?? null,
+      })
+      navigate(`/visits/${res.visit_id}`)
+    } catch (err) {
+      setBusy(false)
+      setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.')
     }
   }
-
-  const loading = phase === 'uploading' || phase === 'analyzing'
 
   return (
     <section className="panel p-4">
       <h2 className="flex items-center gap-2 text-sm font-semibold">
         <UploadCloud className="h-4 w-4 text-primary" /> Upload scan
       </h2>
+      <p className="mt-0.5 text-xs text-muted">
+        Real upload — processed by the actual backend, MATLAB quality check, and AI pipeline.
+      </p>
 
-      {loading ? (
+      {busy ? (
         <div className="flex min-h-[140px] flex-col items-center justify-center gap-3 py-6 text-center">
           <Loader2 className="h-7 w-7 animate-spin text-primary" />
-          <p className="text-sm font-medium text-fg">
-            {phase === 'uploading' ? 'Uploading images…' : 'Running AI analysis…'}
+          <p className="text-sm font-medium text-fg">Running quality check + AI analysis…</p>
+          <p className="text-xs text-muted">
+            {rightEyeFile && leftEyeFile
+              ? 'Two eyes are processed one after another on the server — about 20 seconds.'
+              : 'About 10 seconds for one eye.'}
           </p>
         </div>
       ) : (
@@ -452,19 +525,7 @@ function UploadScanCard() {
           {error && (
             <p className="rounded-sm border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{error}</p>
           )}
-          <div className="grid gap-3 sm:grid-cols-3 sm:items-end">
-            <div>
-              <label htmlFor="upload-patient" className="mb-1 block text-xs font-medium text-muted">Patient</label>
-              <select id="upload-patient" value={patientId} onChange={(e) => setPatientId(e.target.value)} className="field">
-                <option value="">Select a patient…</option>
-                {patients.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {fullName(p)} — {p.mrn}
-                  </option>
-                ))}
-              </select>
-            </div>
-
+          <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
             <div>
               <label htmlFor="upload-od" className="mb-1 block text-xs font-medium text-muted">Right eye (OD) image</label>
               <input

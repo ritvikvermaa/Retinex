@@ -77,6 +77,20 @@ export interface RealUploadResponse {
   result: RealResult
 }
 
+export interface RealVisit {
+  visit_id: string
+  od: RealResult | null
+  os: RealResult | null
+}
+
+export interface RealVisitUploadResponse {
+  success: boolean
+  message: string
+  visit_id: string
+  od: RealResult | null
+  os: RealResult | null
+}
+
 function authHeaders(token: string): HeadersInit {
   return { Authorization: `Bearer ${token}` }
 }
@@ -121,23 +135,68 @@ export async function getResult(imageId: string, token: string): Promise<RealRes
   return data as RealResult
 }
 
+export async function uploadVisit(
+  odFile: File | null,
+  osFile: File | null,
+  token: string,
+): Promise<RealVisitUploadResponse> {
+  const form = new FormData()
+  if (odFile) form.append('image_od', odFile)
+  if (osFile) form.append('image_os', osFile)
+
+  const res = await fetch(`${BASE}/api/visits`, {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: form,
+  })
+  const data = await res.json()
+  if (!res.ok || !data.success) {
+    throw new Error(data.details ?? data.error ?? `Visit upload failed (${res.status})`)
+  }
+  return data as RealVisitUploadResponse
+}
+
+export async function getVisit(visitId: string, token: string): Promise<RealVisit> {
+  const res = await fetch(`${BASE}/api/visits/${visitId}`, {
+    headers: authHeaders(token),
+  })
+  const data = await res.json()
+  if (!res.ok || data.success === false) {
+    throw new Error(data.error ?? `Fetching visit failed (${res.status})`)
+  }
+  return data as RealVisit
+}
+
+/** Fetches a URL with the auth header and returns a local object URL, or null on failure. */
+async function fetchBlobUrl(url: string, token: string): Promise<string | null> {
+  const res = await fetch(url, { headers: authHeaders(token) })
+  if (!res.ok) return null
+  const blob = await res.blob()
+  return URL.createObjectURL(blob)
+}
+
 /**
  * Fetches an asset image (Grad-CAM overlay, lesion mask, vessel mask) via
- * the authenticated asset route and returns a local object URL usable as
- * an <img src>. The *_path fields in the result JSON are server
- * filesystem paths, not URLs, and cannot be loaded directly.
+ * the authenticated single-image asset route and returns a local object
+ * URL usable as an <img src>. The *_path fields in the result JSON are
+ * server filesystem paths, not URLs, and cannot be loaded directly.
  */
 export async function fetchAssetUrl(
   imageId: string,
   assetType: string,
   token: string,
 ): Promise<string | null> {
-  const res = await fetch(`${BASE}/api/results/${imageId}/assets/${assetType}`, {
-    headers: authHeaders(token),
-  })
-  if (!res.ok) return null
-  const blob = await res.blob()
-  return URL.createObjectURL(blob)
+  return fetchBlobUrl(`${BASE}/api/results/${imageId}/assets/${assetType}`, token)
+}
+
+/** Same as fetchAssetUrl, but for one eye of a two-eye visit. */
+export async function fetchVisitAssetUrl(
+  visitId: string,
+  eye: 'od' | 'os',
+  assetType: string,
+  token: string,
+): Promise<string | null> {
+  return fetchBlobUrl(`${BASE}/api/visits/${visitId}/assets/${eye}/${assetType}`, token)
 }
 
 const LESION_CHANNEL_KEYS = ['microaneurysms', 'haemorrhages', 'hard_exudates', 'soft_exudates'] as const
@@ -149,24 +208,43 @@ export interface RealAssetBundle {
 }
 
 /**
- * Fetches every renderable asset for a non-rejected result in parallel.
- * Shared by the upload page and the diagnostic viewer so the asset-route
- * fetching logic (and the auth header handling) lives in one place.
+ * Fetches every renderable asset for a non-rejected result in parallel,
+ * given a function that knows how to fetch one assetType for it. Shared
+ * internals for both the single-image and visit asset bundlers below, so
+ * the asset-list/parallelization logic lives in exactly one place.
  */
-export async function fetchAllRealAssets(result: RealResult, token: string): Promise<RealAssetBundle> {
+async function bundleAssets(
+  result: RealResult,
+  fetchOne: (assetType: string) => Promise<string | null>,
+): Promise<RealAssetBundle> {
   const [overlayUrl, vesselUrl] = await Promise.all([
-    fetchAssetUrl(result.image_id, 'gradcam_overlay', token),
-    fetchAssetUrl(result.image_id, 'vessels', token),
+    fetchOne('gradcam_overlay'),
+    fetchOne('vessels'),
   ])
 
   const lesionUrls: RealAssetBundle['lesionUrls'] = {}
   const channels = result.lesion_segmentation?.channels
   if (channels) {
     const entries = await Promise.all(
-      LESION_CHANNEL_KEYS.map(async (key) => [key, await fetchAssetUrl(result.image_id, key, token)] as const),
+      LESION_CHANNEL_KEYS.map(async (key) => [key, await fetchOne(key)] as const),
     )
     for (const [key, url] of entries) lesionUrls[key] = url
   }
 
   return { overlayUrl, vesselUrl, lesionUrls }
+}
+
+/** Asset bundle for a single-image real result (POST /api/images path). */
+export async function fetchAllRealAssets(result: RealResult, token: string): Promise<RealAssetBundle> {
+  return bundleAssets(result, (assetType) => fetchAssetUrl(result.image_id, assetType, token))
+}
+
+/** Asset bundle for one eye of a real visit (POST /api/visits path). */
+export async function fetchAllRealVisitAssets(
+  eyeResult: RealResult,
+  visitId: string,
+  eye: 'od' | 'os',
+  token: string,
+): Promise<RealAssetBundle> {
+  return bundleAssets(eyeResult, (assetType) => fetchVisitAssetUrl(visitId, eye, assetType, token))
 }

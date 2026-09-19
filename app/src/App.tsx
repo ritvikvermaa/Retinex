@@ -4,6 +4,8 @@ import Dashboard from './pages/Dashboard'
 import DiagnosticViewer from './pages/DiagnosticViewer'
 import Login from './pages/Login'
 import RealUpload from './pages/RealUpload'
+import RealVisitUpload from './pages/RealVisitUpload'
+import RealVisitViewer from './pages/RealVisitViewer'
 
 export default function App() {
   return (
@@ -14,6 +16,8 @@ export default function App() {
         <Route path="/scans/:id" element={<DiagnosticViewer />} />
         <Route path="/login" element={<Login />} />
         <Route path="/real-upload" element={<RealUpload />} />
+        <Route path="/visits/upload" element={<RealVisitUpload />} />
+        <Route path="/visits/:visitId" element={<RealVisitViewer />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

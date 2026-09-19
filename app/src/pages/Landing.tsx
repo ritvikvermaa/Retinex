@@ -31,7 +31,7 @@ export default function Landing() {
         secondaryButtonHref="/login"
         ctaButtonText="Open workstation"
         ctaButtonHref="/dashboard"
-        navLinks={[]}
+        navLinks={[{ label: 'Two-eye visit (real)', href: '/visits/upload' }]}
         partners={[]}
       />
       <StatsWall />
