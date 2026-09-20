@@ -10,27 +10,28 @@ import fundusLesionsB from '../../assets/fundus/fundus-lesions-b.jpg'
 // Validation Dice per segmentation channel, from the RetinEx SIH 2026 report,
 // Section 7.2 — reported per channel rather than averaged into one number,
 // matching the report's own "dice_unreliable" flag in the shared schema.
-const CHANNELS: { label: string; dice: number; colorClass: string; image: string }[] = [
-  { label: 'Vessels', dice: 0.74, colorClass: 'bg-healthy', image: idrid070 },
-  { label: 'Hard Exudates', dice: 0.52, colorClass: 'bg-healthy', image: fundusExudatesA },
-  { label: 'Microaneurysms', dice: 0.28, colorClass: 'bg-moderate', image: fundusLesionsA },
-  { label: 'Haemorrhages', dice: 0.26, colorClass: 'bg-moderate', image: fundusLesionsB },
-  { label: 'Soft Exudates', dice: 0.15, colorClass: 'bg-severe', image: idrid060 },
-  { label: 'Neovascularization', dice: 0.19, colorClass: 'bg-severe', image: idrid055 },
+const CHANNELS: { label: string; dice: number; backgroundColor: string; image: string }[] = [
+  { label: 'Vessel Segmentation', dice: 0.74, backgroundColor: '#86EFAC', image: idrid070 },
+  { label: 'Hard Exudates', dice: 0.52, backgroundColor: '#86EFAC', image: fundusExudatesA },
+  { label: 'Microaneurysms', dice: 0.28, backgroundColor: '#FCD34D', image: fundusLesionsA },
+  { label: 'Haemorrhages', dice: 0.26, backgroundColor: '#FCD34D', image: fundusLesionsB },
+  { label: 'Soft Exudates / CWS', dice: 0.15, backgroundColor: '#FCA5A5', image: idrid060 },
+  { label: 'Neovascularization', dice: 0.19, backgroundColor: '#FCA5A5', image: idrid055 },
 ]
 
 function ChannelThumb({ channel }: { channel: (typeof CHANNELS)[number] }) {
   return (
-    <div className="case-card group flex flex-col items-center">
+    <div className="case-card group relative flex flex-col items-center">
       <div className="relative aspect-square w-full max-w-[15rem] overflow-hidden rounded-full bg-white/5 ring-1 ring-white/10">
         <img
           src={channel.image}
           alt=""
-          className="h-full w-full object-cover opacity-90 transition-transform duration-500 group-hover:scale-105"
+          className="relative z-0 h-full w-full object-cover opacity-90 transition-transform duration-500 group-hover:scale-105"
         />
       </div>
       <span
-        className={`relative z-10 -mt-5 rounded-full px-4 py-1.5 text-sm font-semibold text-neutral-900 shadow-md ${channel.colorClass}`}
+        className="absolute bottom-0 left-1/2 z-50 max-w-[calc(100%-1rem)] -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-white/90 px-4 py-1.5 text-center text-sm font-semibold text-neutral-950 shadow-[0_3px_12px_rgba(0,0,0,0.45)]"
+        style={{ backgroundColor: channel.backgroundColor }}
       >
         {channel.label} · {channel.dice.toFixed(2)} Dice
       </span>

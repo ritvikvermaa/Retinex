@@ -1,74 +1,22 @@
-@import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@300;400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 /* ------------------------------------------------------------------ *
- * Retinex design tokens — DESIGN_SYSTEM.md + ui-ux-pro-max
- * "Minimalism / Swiss" · Clinical Swiss direction · light + dark.
- * Channels are space-separated RGB so Tailwind can apply <alpha-value>.
+ * RetinEx Design System — Glassmorphism
+ *
+ * Background: very light gray (#F8FAFC), flat
+ * Structural glass: rgba(255,255,255,0.45), blur(32px) -- decorative, floats with a soft indigo-tinted glow
+ * Data-dense glass: rgba(255,255,255,0.82), blur(28px) -- legibility first, still visibly glass
+ * Primary text: #0F172A · Secondary text: #64748B
+ * Accent: confident indigo #3B5BDB, used sparingly
+ * Severity (grade indicators only): low #059669 / moderate #D97706 / high #DC2626
  * ------------------------------------------------------------------ */
+
 :root {
   color-scheme: light;
-
-  --c-primary: 37 105 88; /* #256958 brand emerald, sampled from the logo */
-  --c-primary-fg: 255 255 255;
-  --c-accent: 37 105 88;
-  --c-accent-fg: 255 255 255;
-
-  --c-bg: 248 249 250; /* #F8F9FA */
-  --c-surface: 255 255 255;
-  --c-surface-2: 241 243 245;
-  --c-fg: 15 23 42;
-  --c-muted: 100 116 139;
-  --c-border: 226 232 240;
-
-  /* DR severity (0–4) */
-  --c-healthy: 44 140 116; /* #2C8C74 */
-  --c-mild: 132 178 76;
-  --c-moderate: 230 138 0; /* #E68A00 */
-  --c-severe: 201 42 42; /* #C92A2A */
-  --c-proliferative: 138 20 20;
-
-  --c-success: 44 140 116;
-  --c-warning: 230 138 0;
-  --c-danger: 201 42 42;
-
-  /* 3D eye scene */
-  --scene-bg: #eef2f6;
-  --scene-fog: #e2e8f0;
-  --scene-retina: #b5442f;
-  --scene-retina-hi: #d9694a;
-}
-
-.dark {
-  color-scheme: dark;
-
-  --c-primary: 74 181 148; /* brighter emerald for contrast on black */
-  --c-primary-fg: 8 20 16;
-  --c-accent: 74 181 148;
-  --c-accent-fg: 8 20 16;
-
-  --c-bg: 0 0 0; /* true black */
-  --c-surface: 0 0 0;
-  --c-surface-2: 23 23 23; /* #171717 — hover/secondary surface, still reads as near-black */
-  --c-fg: 245 245 245;
-  --c-muted: 163 163 163;
-  --c-border: 38 38 38; /* #262626 — just enough to delineate panels on pure black */
-
-  --c-healthy: 74 181 148;
-  --c-mild: 163 196 110;
-  --c-moderate: 235 158 45;
-  --c-severe: 224 90 90;
-  --c-proliferative: 200 70 70;
-
-  --c-success: 74 181 148;
-  --c-warning: 235 158 45;
-  --c-danger: 224 90 90;
-
-  --scene-bg: #050505;
-  --scene-fog: #0d0d0d;
 }
 
 html,
@@ -79,68 +27,226 @@ body,
 
 body {
   margin: 0;
-  background: rgb(var(--c-bg));
-  color: rgb(var(--c-fg));
-  font-family: Inter, system-ui, sans-serif;
+  background-color: #E5E7EB; /* Flat light-gray base from dashboard */
+  color: #111827;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
-  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-/* GSAP ScrollTrigger's auto-generated pin-spacer wrapper doesn't inherit the
-   pinned element's background, which can flash the page's default (light)
-   background through the gap it reserves. Every pin on this app lives on the
-   all-dark Landing page, so pin it dark too. */
-.pin-spacer {
-  background-color: #0a0a0a;
+/* Cabinet Grotesk / Space Grotesk for headings and UI labels */
+h1, h2, h3, h4, h5, h6, .font-heading, .font-serif {
+  font-family: 'Cabinet Grotesk', 'Space Grotesk', 'Inter', sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #0F172A;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
+.font-mono,
+code,
+pre {
+  font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+}
+
+.font-readout {
+  font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  font-weight: 500;
 }
 
 @layer components {
-  .panel {
-    @apply rounded-md border border-border bg-surface shadow-card;
+  /* Structural glass: converted to solid white rounded cards */
+  .glass-structural {
+    background: #FFFFFF;
+    border: 1px solid rgba(0, 0, 0, 0.04);
+    border-radius: 28px;
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.04);
+    transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
   }
-  .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-sm border border-transparent
-      px-3.5 py-2 text-sm font-medium transition-colors duration-200
-      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary
-      focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-50;
+
+  /* Data-dense glass: converted to solid white rounded cards */
+  .clinical-card,
+  .panel,
+  .glass-card,
+  .glass-dense {
+    background: #FFFFFF;
+    border: 1px solid rgba(0, 0, 0, 0.04);
+    border-radius: 28px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+    transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
   }
-  .btn-primary {
-    @apply btn bg-primary text-primary-fg hover:brightness-[1.15];
+
+  .glass-hover:hover {
+    transform: translateY(-2px);
+    border-color: rgba(234, 108, 83, 0.2);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
   }
+
+  .clinical-card-hover:hover,
+  .glass-card-hover:hover {
+    transform: translateY(-2px);
+    border-color: rgba(234, 108, 83, 0.2);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
+  }
+
+  /* Buttons */
+  .btn,
+  .clinical-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 9999px; /* Pill shape from dashboard */
+    border: 1px solid #E5E7EB;
+    background: #FFFFFF;
+    padding: 0.5rem 1.25rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: #111827;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+    transition: background 150ms ease, border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+  }
+
+  .btn:hover,
+  .clinical-btn:hover {
+    background: #F9FAFB;
+    border-color: #D1D5DB;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+    transform: translateY(-1px);
+  }
+
+  .btn:disabled,
+  .clinical-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+    transform: none;
+  }
+
+  /* Primary: solid coral */
+  .btn-primary,
+  .clinical-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 9999px; /* Pill shape */
+    background-color: #EA6C53;
+    color: #FFFFFF;
+    padding: 0.625rem 1.5rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    border: 1px solid transparent;
+    transition: background-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+    box-shadow: 0 4px 12px rgba(234, 108, 83, 0.25);
+  }
+
+  .btn-primary:hover,
+  .clinical-btn-primary:hover {
+    background-color: #D5533A;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(234, 108, 83, 0.35);
+  }
+
+  .btn-primary:active,
+  .clinical-btn-primary:active {
+    transform: translateY(0);
+  }
+
+  .btn-primary:disabled,
+  .clinical-btn-primary:disabled {
+    cursor: not-allowed;
+    background-color: #94A3B8;
+    color: #FFFFFF;
+    box-shadow: none;
+    transform: none;
+  }
+
   .btn-ghost {
-    @apply btn border-border bg-surface text-fg hover:bg-surface-2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    padding: 0.375rem 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: #64748B;
+    transition: background 150ms ease, color 150ms ease;
   }
-  .btn-danger {
-    @apply btn bg-danger text-white hover:brightness-110;
+
+  .btn-ghost:hover {
+    background: rgba(15, 23, 42, 0.04);
+    color: #0F172A;
   }
-  .field {
-    @apply w-full rounded-sm border border-border bg-surface px-3 py-2 text-sm text-fg
-      placeholder:text-muted focus-visible:outline-none focus-visible:ring-2
-      focus-visible:ring-primary;
+
+  /* Form inputs */
+  .field,
+  .clinical-input {
+    width: 100%;
+    border-radius: 9999px;
+    border: 1px solid #E5E7EB;
+    background: #F9FAFB;
+    padding: 0.625rem 1rem;
+    font-size: 0.8125rem;
+    color: #111827;
+    transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
+    box-shadow: none;
   }
-  .chip {
-    @apply inline-flex items-center gap-1 rounded-full border border-border bg-surface-2
-      px-2.5 py-0.5 text-xs font-medium text-fg;
+
+  .field:focus,
+  .clinical-input:focus {
+    outline: none;
+    border-color: #EA6C53;
+    background: #FFFFFF;
+    box-shadow: 0 0 0 3px rgba(234, 108, 83, 0.15);
   }
-  .kbd {
-    @apply rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted;
+
+  /* Spinner -- a loading circle, not a decorative pill; stays round */
+  .lens-spinner {
+    display: inline-block;
+    border-radius: 9999px;
+    animation: spin 1s linear infinite;
+    width: 1.1em;
+    height: 1.1em;
+    border: 2px solid rgba(59, 91, 219, 0.2);
+    border-top-color: #3B5BDB;
   }
-  .stat-label {
-    @apply text-[11px] font-medium uppercase tracking-wide text-muted;
+
+  .lens-spinner-invert {
+    display: inline-block;
+    border-radius: 9999px;
+    animation: spin 1s linear infinite;
+    width: 1.1em;
+    height: 1.1em;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #FFFFFF;
   }
-  .mono-id {
-    @apply font-mono text-[12px] text-muted;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee-scroll {
+  animation: marquee-scroll var(--marquee-duration, 28s) linear infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee-scroll {
+    animation-play-state: paused;
   }
 }

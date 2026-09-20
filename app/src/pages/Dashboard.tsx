@@ -1,481 +1,188 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  UploadCloud,
-  ListChecks,
   ArrowUp,
   ArrowDown,
   ArrowUpDown,
-  AlertTriangle,
-  ScanLine,
-  CircleDot,
-  Loader2,
   Inbox,
-  UserPlus,
-  X,
+  Search,
+  CheckCircle2,
+  FileImage,
+  ArrowRight,
+  Eye,
+  AlertTriangle,
+  Users,
+  ShieldAlert,
 } from 'lucide-react'
 import AppShell from '../components/layout/AppShell'
 import { Spinner, ErrorNote, EmptyState } from '../components/ui/States'
 import SeverityBadge from '../components/ui/SeverityBadge'
-import { WeeklyVolumeChart, SeverityDistribution } from '../components/ui/Charts'
 import { useAsync } from '../lib/hooks'
-import { age, fullName, pct, relativeTime } from '../lib/format'
-import { dashboardApi, patientsApi, scansApi } from '../api/client'
-import { currentUser } from '../data/mockDb'
-import type { QueueItem, SeverityScore } from '../types'
-import { SEVERITY_SHORT } from '../types'
-import { uploadVisit } from '../api/realApi'
+import { formatDateTime } from '../lib/format'
 import { getToken } from '../lib/auth'
-import { addVisitHistoryEntry, getVisitHistory, type RealVisitHistoryEntry } from '../lib/history'
+import { createPatient, uploadVisit, listVisits, type RealVisitSummary } from '../api/realApi'
+import type { SeverityScore } from '../types'
 
-type StatusFilter = 'ALL' | 'SCREENED' | 'NOT_SCREENED'
-type AgeFilter = 'ALL' | 'UNDER_60' | '60_69' | '70_PLUS'
-type SeverityFilter = 'ALL' | SeverityScore
-type SortKey = 'severity' | 'confidence' | 'uploaded' | 'name'
+type SortKey = 'severity' | 'uploaded' | 'name' | 'age'
 type Dir = 'asc' | 'desc'
+type FilterTab = 'all' | 'referable' | 'normal' | 'finalized' | 'pending'
 
 export default function Dashboard() {
-  const stats = useAsync(() => dashboardApi.stats(), [])
+  const navigate = useNavigate()
+  const token = getToken()
+
+  useEffect(() => {
+    if (!token) navigate('/login')
+  }, [token, navigate])
+
+  const { data: visits, loading, error, reload } = useAsync(() => {
+    if (!token) return Promise.resolve<RealVisitSummary[]>([])
+    return listVisits(token)
+  }, [token])
+
+  // Compute KPI metrics
+  const kpis = useMemo(() => {
+    if (!visits || visits.length === 0) {
+      return { total: 0, referable: 0, critical: 0, finalized: 0 }
+    }
+    const total = visits.length
+    const referable = visits.filter((v) => (v.worst_grade ?? -1) >= 2).length
+    const critical = visits.filter((v) => (v.worst_grade ?? -1) >= 3).length
+    const finalized = visits.filter((v) => v.clinical_evaluation?.status === 'finalized').length
+    return { total, referable, critical, finalized }
+  }, [visits])
 
   return (
     <AppShell>
-      <p className="text-sm text-muted">
-        Welcome back, <span className="font-medium text-fg">{currentUser.name}</span>. Here's the clinic at a glance.
-      </p>
-
-      <div className="mt-4">
-        <UploadScanCard />
+      {/* Page Title & Clinical Subtitle */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-1">
+        <div>
+          <h1 className="font-heading text-2xl font-bold tracking-tight text-[#0F172A]">
+            Diagnostic Screening Workstation
+          </h1>
+          <p className="text-xs text-[#64748B] mt-0.5 font-sans">
+            AI-assisted diabetic retinopathy assessment pipeline &amp; clinical review worklist
+          </p>
+        </div>
       </div>
 
-      {stats.error && <ErrorNote message={stats.error} />}
-      {stats.loading && <Spinner label="Loading clinic stats…" />}
-
-      {stats.data && (
-        <>
-          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
-            <StatCard label="Pending reviews" value={stats.data.pending_reviews} icon={ListChecks} tone="warning" />
-            <StatCard label="Scans today" value={stats.data.scans_today} icon={ScanLine} />
-            <StatCard label="High-risk cases" value={stats.data.high_risk} icon={AlertTriangle} tone="danger" />
+      {/* KPI Metric Cards -- structural glass */}
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:gap-5">
+        <div className="glass-structural glass-hover p-5">
+          <div className="flex items-center justify-between text-xs text-[#64748B] font-medium mb-2">
+            <span>Total Screened</span>
+            <Users className="h-4 w-4 text-[#64748B]/70" />
           </div>
-
-          <div className="mt-4 grid gap-4 lg:grid-cols-3">
-            <section className="panel p-4 lg:col-span-2">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Weekly volume</h2>
-                <span className="text-xs text-muted">Total vs High-Risk · 8 weeks</span>
-              </div>
-              <div className="mt-3">
-                <WeeklyVolumeChart data={stats.data.weekly_volume} />
-              </div>
-            </section>
-
-            <section className="panel p-4">
-              <h2 className="text-sm font-semibold">Severity mix</h2>
-              <p className="text-xs text-muted">Reviewed scans, This week</p>
-              <div className="mt-4">
-                <SeverityDistribution dist={stats.data.severity_distribution} />
-              </div>
-            </section>
+          <div className="flex items-baseline gap-2">
+            <span className="font-mono text-3xl font-bold text-[#0F172A]">{kpis.total}</span>
+            <span className="font-mono text-xs text-[#64748B]">cases</span>
           </div>
-        </>
-      )}
+          <div className="mt-2 text-[11px] text-[#64748B]">Active patient cohort</div>
+        </div>
 
-      <div className="mt-4">
-        <RecentRealVisits />
+        <div className="glass-structural glass-hover p-5">
+          <div className="flex items-center justify-between text-xs text-[#D97706] font-medium mb-2">
+            <span>Referable DR</span>
+            <AlertTriangle className="h-4 w-4 text-[#D97706]" />
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="font-mono text-3xl font-bold text-[#D97706]">{kpis.referable}</span>
+            <span className="font-mono text-xs text-[#D97706]/80">Grade ≥ 2</span>
+          </div>
+          <div className="mt-2 text-[11px] text-[#D97706]/70">Specialist threshold met</div>
+        </div>
+
+        <div className="glass-structural glass-hover p-5">
+          <div className="flex items-center justify-between text-xs text-[#DC2626] font-medium mb-2">
+            <span>Critical Severity</span>
+            <ShieldAlert className="h-4 w-4 text-[#DC2626]" />
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="font-mono text-3xl font-bold text-[#DC2626]">{kpis.critical}</span>
+            <span className="font-mono text-xs text-[#DC2626]/80">Grade 3–4</span>
+          </div>
+          <div className="mt-2 text-[11px] text-[#DC2626]/70">Immediate clinical referral</div>
+        </div>
+
+        <div className="glass-structural glass-hover p-5">
+          <div className="flex items-center justify-between text-xs text-[#EA6C53] font-medium mb-2">
+            <span>Physician Audited</span>
+            <CheckCircle2 className="h-4 w-4 text-[#EA6C53]" />
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="font-mono text-3xl font-bold text-[#EA6C53]">{kpis.finalized}</span>
+            <span className="font-mono text-xs text-[#EA6C53]/80">finalized</span>
+          </div>
+          <div className="mt-2 text-[11px] text-[#EA6C53]/70">Signed diagnostic reports</div>
+        </div>
       </div>
 
-      <div className="mt-4">
-        <ReviewQueue />
+      {/* Section (a): New patient visit */}
+      <div>
+        <NewPatientVisitForm onUploadComplete={reload} />
+      </div>
+
+      {/* Section (b): Review Queue */}
+      <div>
+        <ReviewQueue visits={visits || []} loading={loading} error={error} />
       </div>
     </AppShell>
   )
 }
 
-// Local-only list of real (non-mock) two-eye visits uploaded through the
-// card above, reusing the same localStorage history used by
-// RealVisitUpload.tsx. Deliberately separate from the mock Review Queue
-// below -- a real Visit has no Patient/MRN/DOB, so its columns can't be
-// merged into that table without fabricating data. This is a stand-in
-// for a real "list my visits" backend endpoint, which is out of scope
-// for now (session/browser-local only, not shared across devices).
-function RecentRealVisits() {
-  const [history] = useState<RealVisitHistoryEntry[]>(() => getVisitHistory())
-
-  if (history.length === 0) return null
-
-  return (
-    <section className="panel overflow-hidden">
-      <div className="border-b border-border px-4 py-3">
-        <h2 className="text-sm font-semibold">Recent real visits</h2>
-        <p className="mt-0.5 text-xs text-muted">
-          Real uploads processed by the actual backend/MATLAB/AI pipeline — stored locally in this
-          browser, separate from the mock review queue below.
-        </p>
-      </div>
-      <ul className="divide-y divide-border">
-        {history.map((h) => (
-          <li key={h.visit_id}>
-            <Link
-              to={`/visits/${h.visit_id}`}
-              className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-surface-2"
-            >
-              <div className="min-w-0">
-                <p className="mono-id truncate">{h.visit_id}</p>
-                <p className="text-[11px] text-muted">{new Date(h.uploaded_at).toLocaleString()}</p>
-              </div>
-              <div className="shrink-0 text-right text-xs">
-                <p className="text-fg">OD: {h.od_quality ?? '—'}</p>
-                <p className="text-muted">OS: {h.os_quality ?? '—'}</p>
-              </div>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
-
-function ReviewQueue() {
-  const { data, loading, error, reload } = useAsync(() => scansApi.queue(), [])
-  const [sort, setSort] = useState<SortKey>('severity')
-  const [dir, setDir] = useState<Dir>('desc')
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL')
-  const [ageFilter, setAgeFilter] = useState<AgeFilter>('ALL')
-  const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('ALL')
-  const [showAddPatient, setShowAddPatient] = useState(false)
-
-  const rows = useMemo(() => {
-    if (!data) return []
-    const conf = (q: QueueItem) => {
-      const eyes = q.result ? Object.values(q.result.eyes) : []
-      return eyes.length ? Math.max(...eyes.map((e) => e!.confidence)) : 0
-    }
-    const filtered = data.filter((q) => {
-      const screened = q.note !== null
-      if (statusFilter === 'SCREENED' && !screened) return false
-      if (statusFilter === 'NOT_SCREENED' && screened) return false
-
-      if (ageFilter !== 'ALL') {
-        const patientAge = age(q.patient.date_of_birth)
-        if (ageFilter === 'UNDER_60' && patientAge >= 60) return false
-        if (ageFilter === '60_69' && (patientAge < 60 || patientAge >= 70)) return false
-        if (ageFilter === '70_PLUS' && patientAge < 70) return false
-      }
-
-      if (severityFilter !== 'ALL' && q.scan?.priority_severity !== severityFilter) return false
-
-      return true
-    })
-    const sorted = [...filtered].sort((a, b) => {
-      let d = 0
-      if (sort === 'severity') d = (a.scan?.priority_severity ?? -1) - (b.scan?.priority_severity ?? -1)
-      else if (sort === 'confidence') d = conf(a) - conf(b)
-      else if (sort === 'uploaded') {
-        const timeA = a.scan ? +new Date(a.scan.upload_timestamp) : 0
-        const timeB = b.scan ? +new Date(b.scan.upload_timestamp) : 0
-        d = timeA - timeB
-      } else d = fullName(a.patient).localeCompare(fullName(b.patient))
-      return dir === 'asc' ? d : -d
-    })
-    return sorted
-  }, [data, sort, dir, statusFilter, ageFilter, severityFilter])
-
-  const toggleSort = (key: SortKey) => {
-    if (sort === key) setDir((d) => (d === 'asc' ? 'desc' : 'asc'))
-    else {
-      setSort(key)
-      setDir(key === 'name' ? 'asc' : 'desc')
-    }
-  }
-
-  const SortIcon = ({ k }: { k: SortKey }) =>
-    sort !== k ? (
-      <ArrowUpDown className="h-3 w-3 opacity-40" />
-    ) : dir === 'asc' ? (
-      <ArrowUp className="h-3 w-3" />
-    ) : (
-      <ArrowDown className="h-3 w-3" />
-    )
-
-  return (
-    <section className="panel overflow-hidden">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-        <h2 className="text-sm font-semibold">Review Queue</h2>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-            className="field w-auto py-1.5 text-xs"
-            aria-label="Filter by status"
-          >
-            <option value="ALL">All statuses</option>
-            <option value="SCREENED">Screened</option>
-            <option value="NOT_SCREENED">Not screened</option>
-          </select>
-          <select
-            value={ageFilter}
-            onChange={(e) => setAgeFilter(e.target.value as AgeFilter)}
-            className="field w-auto py-1.5 text-xs"
-            aria-label="Filter by age"
-          >
-            <option value="ALL">All ages</option>
-            <option value="UNDER_60">Under 60</option>
-            <option value="60_69">60–69</option>
-            <option value="70_PLUS">70+</option>
-          </select>
-          <select
-            value={severityFilter}
-            onChange={(e) => setSeverityFilter(e.target.value === 'ALL' ? 'ALL' : (Number(e.target.value) as SeverityScore))}
-            className="field w-auto py-1.5 text-xs"
-            aria-label="Filter by severity"
-          >
-            <option value="ALL">All severities</option>
-            {([0, 1, 2, 3, 4] as SeverityScore[]).map((s) => (
-              <option key={s} value={s}>
-                {SEVERITY_SHORT[s]}
-              </option>
-            ))}
-          </select>
-          <button type="button" className="btn-primary" onClick={() => setShowAddPatient(true)}>
-            <UserPlus className="h-4 w-4" /> Add patient
-          </button>
-        </div>
-      </div>
-
-      {error && <ErrorNote message={error} />}
-      {loading && <Spinner label="Loading patients…" />}
-
-      {data && rows.length === 0 && (
-        <EmptyState icon={<Inbox className="h-8 w-8" />} title="No patients" hint="No patients match this filter." />
-      )}
-
-      {rows.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
-            <thead>
-              <tr className="border-b border-border bg-surface-2 text-left text-xs text-muted">
-                <th className="px-4 py-2.5 font-medium">
-                  <button className="inline-flex items-center gap-1" onClick={() => toggleSort('name')}>
-                    Patient <SortIcon k="name" />
-                  </button>
-                </th>
-                <th className="px-3 py-2.5 font-medium">
-                  <button className="inline-flex items-center gap-1" onClick={() => toggleSort('severity')}>
-                    AI severity <SortIcon k="severity" />
-                  </button>
-                </th>
-                <th className="px-3 py-2.5 font-medium">
-                  <button className="inline-flex items-center gap-1" onClick={() => toggleSort('confidence')}>
-                    Confidence <SortIcon k="confidence" />
-                  </button>
-                </th>
-                <th className="px-3 py-2.5 font-medium">Status</th>
-                <th className="px-4 py-2.5 font-medium">
-                  <button className="inline-flex items-center gap-1" onClick={() => toggleSort('uploaded')}>
-                    Uploaded <SortIcon k="uploaded" />
-                  </button>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {rows.map(({ scan, patient, result, note }) => {
-                const eyes = result ? Object.values(result.eyes) : []
-                const maxConf = eyes.length ? Math.max(...eyes.map((e) => e!.confidence)) : null
-                const screened = note !== null
-                const nameCell = (
-                  <>
-                    <span className="font-medium text-fg">{fullName(patient)}</span>
-                    <span className="ml-2 mono-id">{patient.mrn}</span>
-                    <span className="ml-2 text-xs text-muted">· {age(patient.date_of_birth)}y</span>
-                  </>
-                )
-                return (
-                  <tr key={patient.id} className={scan ? 'group cursor-pointer hover:bg-surface-2' : ''}>
-                    <td className="px-4 py-2.5">
-                      {scan ? (
-                        <Link to={`/scans/${scan.id}`} className="block">
-                          {nameCell}
-                        </Link>
-                      ) : (
-                        <div>{nameCell}</div>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <SeverityBadge score={scan?.priority_severity ?? null} />
-                    </td>
-                    <td className="px-3 py-2.5 font-mono text-xs text-fg">{maxConf != null ? pct(maxConf) : '—'}</td>
-                    <td className="px-3 py-2.5">
-                      <span className={`inline-flex items-center gap-1.5 text-xs ${screened ? 'text-success' : 'text-muted'}`}>
-                        <span className={`h-1.5 w-1.5 rounded-full ${screened ? 'bg-success' : 'bg-border'}`} />
-                        {screened ? 'Screened' : 'Not screened'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5 text-xs text-muted">{scan ? relativeTime(scan.upload_timestamp) : '—'}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {showAddPatient && (
-        <AddPatientModal
-          onClose={() => setShowAddPatient(false)}
-          onAdded={() => {
-            setShowAddPatient(false)
-            reload()
-          }}
-        />
-      )}
-    </section>
-  )
-}
-
-function AddPatientModal({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
-  const [firstName, setFirstName] = useState('')
-  const [lastName, setLastName] = useState('')
-  const [sex, setSex] = useState<'M' | 'F'>('F')
-  const [dob, setDob] = useState('')
-  const [diabeticSince, setDiabeticSince] = useState('')
-  const [phone, setPhone] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
-
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault()
-    setError(null)
-    if (!firstName.trim() || !lastName.trim() || !dob) {
-      setError('Full name and date of birth are required.')
-      return
-    }
-    setSubmitting(true)
-    try {
-      await patientsApi.create({
-        first_name: firstName.trim(),
-        last_name: lastName.trim(),
-        sex,
-        date_of_birth: dob,
-        diabetic_since: diabeticSince || dob,
-        phone: phone.trim() || undefined,
-      })
-      onAdded()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong.')
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-fg/40 p-4" onClick={onClose}>
-      <div
-        className="panel w-full max-w-md p-5"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Add patient"
-      >
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-fg">Add patient</h2>
-          <button type="button" onClick={onClose} className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg" aria-label="Close">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <form className="space-y-3" onSubmit={handleSubmit} noValidate>
-          {error && (
-            <p className="rounded-sm border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{error}</p>
-          )}
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="firstName" className="mb-1 block text-xs font-medium text-muted">First name</label>
-              <input id="firstName" className="field" value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
-            </div>
-            <div>
-              <label htmlFor="lastName" className="mb-1 block text-xs font-medium text-muted">Last name</label>
-              <input id="lastName" className="field" value={lastName} onChange={(e) => setLastName(e.target.value)} required />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="dob" className="mb-1 block text-xs font-medium text-muted">Date of birth</label>
-              <input id="dob" type="date" className="field" value={dob} onChange={(e) => setDob(e.target.value)} required />
-            </div>
-            <div>
-              <label htmlFor="sex" className="mb-1 block text-xs font-medium text-muted">Sex</label>
-              <select id="sex" className="field" value={sex} onChange={(e) => setSex(e.target.value as 'M' | 'F')}>
-                <option value="F">Female</option>
-                <option value="M">Male</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="diabeticSince" className="mb-1 block text-xs font-medium text-muted">Diabetic since</label>
-              <input
-                id="diabeticSince"
-                type="date"
-                className="field"
-                value={diabeticSince}
-                onChange={(e) => setDiabeticSince(e.target.value)}
-              />
-            </div>
-            <div>
-              <label htmlFor="phone" className="mb-1 block text-xs font-medium text-muted">Phone</label>
-              <input id="phone" type="tel" className="field" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Optional" />
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn-primary" disabled={submitting}>
-              {submitting ? 'Adding…' : 'Add patient'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  )
-}
-
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png']
 
-// Real (not mock) upload: calls the actual backend's POST /api/visits --
-// same call RealVisitUpload.tsx makes -- and lands on that real visit's
-// diagnostic viewer (/visits/:visitId) rather than rendering inline here.
-// DiagnosticViewer/ViewerBody/Fundus.tsx are untouched and never see this
-// data; this card is purely a second entry point into the already-built
-// real visit flow.
-function UploadScanCard() {
+function NewPatientVisitForm({ onUploadComplete }: { onUploadComplete?: () => void }) {
   const navigate = useNavigate()
-  const [rightEyeFile, setRightEyeFile] = useState<File | null>(null)
-  const [leftEyeFile, setLeftEyeFile] = useState<File | null>(null)
+  const [name, setName] = useState('')
+  const [ageInput, setAgeInput] = useState('')
+  const [odFile, setOdFile] = useState<File | null>(null)
+  const [osFile, setOsFile] = useState<File | null>(null)
+  const [odPreview, setOdPreview] = useState<string | null>(null)
+  const [osPreview, setOsPreview] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [progressStage, setProgressStage] = useState<string>('Initializing screening pipeline…')
 
-  function pickFile(file: File | undefined, setFile: (f: File | null) => void) {
-    if (!file) {
-      setFile(null)
-      return
-    }
+  const odInputRef = useRef<HTMLInputElement>(null)
+  const osInputRef = useRef<HTMLInputElement>(null)
+
+  function handleFileSelect(file: File | undefined, eye: 'od' | 'os') {
+    if (!file) return
     if (!ACCEPTED_TYPES.includes(file.type)) {
-      setError('Only JPEG or PNG images are accepted.')
-      setFile(null)
+      setError('Only JPEG or PNG fundus images are supported.')
       return
     }
     setError(null)
-    setFile(file)
+    const url = URL.createObjectURL(file)
+    if (eye === 'od') {
+      setOdFile(file)
+      setOdPreview(url)
+    } else {
+      setOsFile(file)
+      setOsPreview(url)
+    }
   }
 
-  // At least one eye, matching what the real backend actually requires --
-  // the mock version demanded both, which was an artificial restriction.
-  const ready = !!rightEyeFile || !!leftEyeFile
+  function clearEye(eye: 'od' | 'os') {
+    if (eye === 'od') {
+      setOdFile(null)
+      if (odPreview) URL.revokeObjectURL(odPreview)
+      setOdPreview(null)
+      if (odInputRef.current) odInputRef.current.value = ''
+    } else {
+      setOsFile(null)
+      if (osPreview) URL.revokeObjectURL(osPreview)
+      setOsPreview(null)
+      if (osInputRef.current) osInputRef.current.value = ''
+    }
+  }
 
-  async function handleUpload() {
+  const ageNumber = Number(ageInput)
+  const ageValid = ageInput.trim() !== '' && Number.isFinite(ageNumber) && ageNumber >= 0
+  const ready = name.trim().length > 0 && ageValid && (!!odFile || !!osFile)
+
+  async function handleSubmit() {
     if (!ready) return
     setError(null)
 
@@ -487,96 +194,450 @@ function UploadScanCard() {
 
     try {
       setBusy(true)
-      const res = await uploadVisit(rightEyeFile, leftEyeFile, token)
-      addVisitHistoryEntry({
-        visit_id: res.visit_id,
-        uploaded_at: new Date().toISOString(),
-        od_quality: res.od?.image_quality.quality ?? null,
-        os_quality: res.os?.image_quality.quality ?? null,
-      })
-      navigate(`/visits/${res.visit_id}`)
+      setProgressStage('Registering patient encounter…')
+      const patient = await createPatient(name.trim(), ageNumber, token)
+
+      setProgressStage('Executing automated DR grading and lesion analysis…')
+      const visit = await uploadVisit(
+        odFile,
+        osFile,
+        token,
+        patient.patient_id,
+      )
+
+      setName('')
+      setAgeInput('')
+      clearEye('od')
+      clearEye('os')
+      onUploadComplete?.()
+      navigate(`/visits/${visit.visit_id}`)
     } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
       setBusy(false)
-      setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.')
     }
   }
 
   return (
-    <section className="panel p-4">
-      <h2 className="flex items-center gap-2 text-sm font-semibold">
-        <UploadCloud className="h-4 w-4 text-primary" /> Upload scan
-      </h2>
-      <p className="mt-0.5 text-xs text-muted">
-        Real upload — processed by the actual backend, MATLAB quality check, and AI pipeline.
-      </p>
-
-      {busy ? (
-        <div className="flex min-h-[140px] flex-col items-center justify-center gap-3 py-6 text-center">
-          <Loader2 className="h-7 w-7 animate-spin text-primary" />
-          <p className="text-sm font-medium text-fg">Running quality check + AI analysis…</p>
-          <p className="text-xs text-muted">
-            {rightEyeFile && leftEyeFile
-              ? 'Two eyes are processed one after another on the server — about 20 seconds.'
-              : 'About 10 seconds for one eye.'}
+    <section className="glass-structural glass-hover p-6 sm:p-7">
+      <div className="flex items-center justify-between pb-4 mb-5 border-b border-[#0F172A]/[0.05]">
+        <div>
+          <h2 className="font-heading text-[15px] font-semibold text-[#0F172A]">
+            New patient visit
+          </h2>
+          <p className="text-xs text-[#64748B] mt-0.5">
+            Register patient details and attach digital retinal fundus photographs. At least one eye required.
           </p>
         </div>
+      </div>
+
+      {busy ? (
+        <div className="flex min-h-[200px] flex-col items-center justify-center gap-3 py-8 text-center rounded-[12px] border border-dashed border-[#0F172A]/[0.12] bg-[#0F172A]/[0.02] p-6">
+          <span className="lens-spinner" style={{ width: '1.75rem', height: '1.75rem' }} aria-hidden />
+          <div>
+            <p className="font-heading text-sm font-semibold text-[#0F172A]">{progressStage}</p>
+            <p className="mt-1 font-sans text-xs text-[#64748B] max-w-md">
+              Executing EfficientNet-B0 inference, optic disc/fovea localisation, and Grad-CAM generation.
+            </p>
+          </div>
+        </div>
       ) : (
-        <div className="mt-3 space-y-3">
+        <div className="space-y-5">
           {error && (
-            <p className="rounded-sm border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{error}</p>
+            <div className="rounded-[8px] border border-[#DC2626]/25 bg-[#DC2626]/[0.06] p-3.5 text-xs text-[#DC2626]">
+              {error}
+            </div>
           )}
-          <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
+
+          {/* Combined Patient Information Inputs */}
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="upload-od" className="mb-1 block text-xs font-medium text-muted">Right eye (OD) image</label>
+              <label htmlFor="patient-name" className="block text-xs font-medium text-[#0F172A] mb-1.5">
+                Patient Legal Name *
+              </label>
               <input
-                id="upload-od"
-                type="file"
-                accept="image/jpeg,image/png"
-                onChange={(e) => pickFile(e.target.files?.[0], setRightEyeFile)}
-                className="field file:mr-2 file:rounded-sm file:border-0 file:bg-surface-2 file:px-2 file:py-1 file:text-xs file:font-medium"
+                id="patient-name"
+                className="clinical-input"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Ravi Shankar"
               />
             </div>
-
             <div>
-              <label htmlFor="upload-os" className="mb-1 block text-xs font-medium text-muted">Left eye (OS) image</label>
+              <label htmlFor="patient-age" className="block text-xs font-medium text-[#0F172A] mb-1.5">
+                Patient Age (Years) *
+              </label>
               <input
-                id="upload-os"
-                type="file"
-                accept="image/jpeg,image/png"
-                onChange={(e) => pickFile(e.target.files?.[0], setLeftEyeFile)}
-                className="field file:mr-2 file:rounded-sm file:border-0 file:bg-surface-2 file:px-2 file:py-1 file:text-xs file:font-medium"
+                id="patient-age"
+                type="number"
+                min={0}
+                max={130}
+                className="clinical-input font-mono"
+                value={ageInput}
+                onChange={(e) => setAgeInput(e.target.value)}
+                placeholder="e.g. 64"
               />
             </div>
           </div>
 
-          <button type="button" className="btn-primary" disabled={!ready} onClick={handleUpload}>
-            Upload & analyze
-          </button>
+          {/* Two File-Upload Dropzones */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            {/* Right eye (OD) */}
+            <div className="rounded-[12px] border border-white/70 bg-white/40 p-4">
+              <div className="flex items-center justify-between mb-2.5">
+                <span className="font-heading text-xs font-semibold text-[#0F172A] flex items-center gap-1.5">
+                  <Eye className="h-4 w-4 text-[#EA6C53]" /> Right eye (OD)
+                </span>
+                {odFile && (
+                  <button
+                    type="button"
+                    onClick={() => clearEye('od')}
+                    className="text-xs font-medium text-[#DC2626] hover:text-[#B91C1C] transition-colors"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+
+              {odPreview ? (
+                <div className="rounded-[10px] border border-white/70 bg-white/70 p-3 flex items-center gap-3.5">
+                  <img src={odPreview} alt="OD Preview" className="h-16 w-16 object-cover rounded-[8px] border border-[#0F172A]/[0.06]" />
+                  <div className="min-w-0 flex-1 text-xs">
+                    <p className="truncate font-semibold text-[#0F172A]">{odFile?.name}</p>
+                    <p className="font-mono text-[#64748B] text-[11px] mt-0.5">{(odFile?.size ? odFile.size / 1024 : 0).toFixed(1)} KB</p>
+                    <span className="inline-block mt-1 font-mono text-[10px] text-[#EA6C53] font-semibold bg-[#EA6C53]/10 px-2 py-0.5 rounded-[6px] border border-[#EA6C53]/25">
+                      Attached for OD analysis
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <label
+                  htmlFor="upload-od"
+                  className="flex flex-col items-center justify-center rounded-[10px] border-2 border-dashed border-[#0F172A]/[0.12] hover:border-[#EA6C53]/60 hover:bg-white/85 hover:shadow-[0_8px_20px_rgba(59,91,219,0.1)] bg-white/60 p-6 cursor-pointer transition-all duration-150 text-center"
+                >
+                  <div className="h-10 w-10 rounded-[8px] bg-[#EA6C53]/10 flex items-center justify-center mb-2">
+                    <FileImage className="h-5 w-5 text-[#EA6C53]" />
+                  </div>
+                  <span className="text-xs font-semibold text-[#0F172A]">Upload Right eye (OD)</span>
+                  <span className="text-[11px] text-[#64748B] mt-0.5">JPEG or PNG Color Fundus</span>
+                  <input
+                    id="upload-od"
+                    ref={odInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png"
+                    className="sr-only"
+                    onChange={(e) => handleFileSelect(e.target.files?.[0], 'od')}
+                  />
+                </label>
+              )}
+            </div>
+
+            {/* Left eye (OS) */}
+            <div className="rounded-[12px] border border-white/70 bg-white/40 p-4">
+              <div className="flex items-center justify-between mb-2.5">
+                <span className="font-heading text-xs font-semibold text-[#0F172A] flex items-center gap-1.5">
+                  <Eye className="h-4 w-4 text-[#EA6C53]" /> Left eye (OS)
+                </span>
+                {osFile && (
+                  <button
+                    type="button"
+                    onClick={() => clearEye('os')}
+                    className="text-xs font-medium text-[#DC2626] hover:text-[#B91C1C] transition-colors"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+
+              {osPreview ? (
+                <div className="rounded-[10px] border border-white/70 bg-white/70 p-3 flex items-center gap-3.5">
+                  <img src={osPreview} alt="OS Preview" className="h-16 w-16 object-cover rounded-[8px] border border-[#0F172A]/[0.06]" />
+                  <div className="min-w-0 flex-1 text-xs">
+                    <p className="truncate font-semibold text-[#0F172A]">{osFile?.name}</p>
+                    <p className="font-mono text-[#64748B] text-[11px] mt-0.5">{(osFile?.size ? osFile.size / 1024 : 0).toFixed(1)} KB</p>
+                    <span className="inline-block mt-1 font-mono text-[10px] text-[#EA6C53] font-semibold bg-[#EA6C53]/10 px-2 py-0.5 rounded-[6px] border border-[#EA6C53]/25">
+                      Attached for OS analysis
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <label
+                  htmlFor="upload-os"
+                  className="flex flex-col items-center justify-center rounded-[10px] border-2 border-dashed border-[#0F172A]/[0.12] hover:border-[#EA6C53]/60 hover:bg-white/85 hover:shadow-[0_8px_20px_rgba(59,91,219,0.1)] bg-white/60 p-6 cursor-pointer transition-all duration-150 text-center"
+                >
+                  <div className="h-10 w-10 rounded-[8px] bg-[#EA6C53]/10 flex items-center justify-center mb-2">
+                    <FileImage className="h-5 w-5 text-[#EA6C53]" />
+                  </div>
+                  <span className="text-xs font-semibold text-[#0F172A]">Upload Left eye (OS)</span>
+                  <span className="text-[11px] text-[#64748B] mt-0.5">JPEG or PNG Color Fundus</span>
+                  <input
+                    id="upload-os"
+                    ref={osInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png"
+                    className="sr-only"
+                    onChange={(e) => handleFileSelect(e.target.files?.[0], 'os')}
+                  />
+                </label>
+              )}
+            </div>
+          </div>
+
+          {/* Action Row */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <p className="text-xs text-[#64748B]">
+              {ready
+                ? 'Encounter inputs complete. Ready for automated analysis.'
+                : 'Enter patient name, age, and attach at least one fundus image.'}
+            </p>
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={!ready || busy}
+              className="btn-primary py-2.5 px-6 text-xs font-semibold"
+            >
+              Submit Patient Visit
+            </button>
+          </div>
         </div>
       )}
     </section>
   )
 }
 
-function StatCard({
-  label,
-  value,
-  icon: Icon,
-  tone = 'default',
+function ReviewQueue({
+  visits,
+  loading,
+  error,
 }: {
-  label: string
-  value: string | number
-  icon: typeof CircleDot
-  tone?: 'default' | 'warning' | 'danger'
+  visits: RealVisitSummary[]
+  loading: boolean
+  error: string | null
 }) {
-  const toneClass = tone === 'danger' ? 'text-danger' : tone === 'warning' ? 'text-warning' : 'text-primary'
+  const [search, setSearch] = useState('')
+  const [tab, setTab] = useState<FilterTab>('all')
+  const [sort, setSort] = useState<SortKey>('uploaded')
+  const [dir, setDir] = useState<Dir>('desc')
+
+  const filtered = useMemo(() => {
+    let list = visits
+
+    if (search.trim()) {
+      const q = search.toLowerCase()
+      list = list.filter(
+        (v) =>
+          v.patient_name.toLowerCase().includes(q) ||
+          v.visit_id.toLowerCase().includes(q),
+      )
+    }
+
+    if (tab === 'referable') {
+      list = list.filter((v) => (v.worst_grade ?? -1) >= 2)
+    } else if (tab === 'normal') {
+      list = list.filter((v) => (v.worst_grade ?? -1) >= 0 && (v.worst_grade ?? -1) <= 1)
+    } else if (tab === 'finalized') {
+      list = list.filter((v) => v.clinical_evaluation?.status === 'finalized')
+    } else if (tab === 'pending') {
+      list = list.filter((v) => !v.clinical_evaluation || v.clinical_evaluation.status === 'pending')
+    }
+
+    return [...list].sort((a, b) => {
+      let d = 0
+      if (sort === 'severity') d = (a.worst_grade ?? -1) - (b.worst_grade ?? -1)
+      else if (sort === 'uploaded') d = +new Date(a.created_at) - +new Date(b.created_at)
+      else if (sort === 'age') d = (a.patient_age ?? 0) - (b.patient_age ?? 0)
+      else d = a.patient_name.localeCompare(b.patient_name)
+      return dir === 'asc' ? d : -d
+    })
+  }, [visits, search, tab, sort, dir])
+
+  const toggleSort = (key: SortKey) => {
+    if (sort === key) setDir((d) => (d === 'asc' ? 'desc' : 'asc'))
+    else {
+      setSort(key)
+      setDir(key === 'name' ? 'asc' : 'desc')
+    }
+  }
+
+  const SortIcon = ({ k }: { k: SortKey }) =>
+    sort !== k ? (
+      <ArrowUpDown className="h-3 w-3 opacity-35 inline ml-1" />
+    ) : dir === 'asc' ? (
+      <ArrowUp className="h-3 w-3 text-[#EA6C53] inline ml-1" />
+    ) : (
+      <ArrowDown className="h-3 w-3 text-[#EA6C53] inline ml-1" />
+    )
+
   return (
-    <div className="panel h-full p-4">
-      <div className="flex items-center justify-between">
-        <span className="stat-label">{label}</span>
-        <Icon className={`h-4 w-4 ${toneClass}`} />
+    <section className="glass-dense overflow-hidden">
+      {/* Table Header Bar */}
+      <div className="border-b border-[#0F172A]/[0.05] p-6 sm:p-7">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="font-heading text-[15px] font-semibold text-[#0F172A]">
+              Review Queue
+            </h2>
+            <p className="text-xs text-[#64748B] mt-0.5">
+              Screening worklist of past patient visits for diagnostic review and sign-off.
+            </p>
+          </div>
+
+          {/* Search Box */}
+          <div className="relative w-full sm:w-72">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#64748B]/70" />
+            <input
+              type="text"
+              className="clinical-input pl-9 py-2 text-xs"
+              placeholder="Search patient name or ID…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+        </div>
+
+        {/* Filter Controls */}
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#0F172A]/[0.05] pt-4 text-xs">
+          {(
+            [
+              { id: 'all', label: 'All visits' },
+              { id: 'referable', label: 'Referable (Grade ≥ 2)' },
+              { id: 'normal', label: 'None / Mild (Grade 0–1)' },
+              { id: 'pending', label: 'Unreviewed' },
+              { id: 'finalized', label: 'Finalized' },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`px-3.5 py-1.5 text-xs font-semibold rounded-[8px] transition-colors duration-150 ${
+                tab === t.id
+                  ? 'bg-[#EA6C53] text-white'
+                  : 'bg-[#0F172A]/[0.04] text-[#64748B] hover:bg-[#0F172A]/[0.06] hover:text-[#0F172A]'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+          <span className="ml-auto font-mono text-xs text-[#64748B]">
+            {filtered.length} {filtered.length === 1 ? 'record' : 'records'}
+          </span>
+        </div>
       </div>
-      <p className="mt-2 font-mono text-2xl font-semibold text-fg">{value}</p>
-    </div>
+
+      {error && <div className="p-6"><ErrorNote message={error} /></div>}
+      {loading && <div className="p-10"><Spinner label="Loading clinical worklist…" /></div>}
+
+      {!loading && filtered.length === 0 && (
+        <EmptyState
+          icon={<Inbox className="h-8 w-8 text-[#64748B]/70" />}
+          title="No patient visits found"
+          hint="Create a new patient visit above."
+        />
+      )}
+
+      {/* Clinical Worklist Data Table */}
+      {filtered.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px] text-left text-xs border-collapse">
+            <thead>
+              <tr className="border-b border-[#0F172A]/[0.05] bg-[#0F172A]/[0.015] font-semibold text-[#64748B]">
+                <th className="px-6 py-3.5 font-heading">
+                  <button className="hover:text-[#0F172A]" onClick={() => toggleSort('name')}>
+                    Patient Name <SortIcon k="name" />
+                  </button>
+                </th>
+                <th className="px-4 py-3.5 font-heading">
+                  <button className="hover:text-[#0F172A]" onClick={() => toggleSort('age')}>
+                    Age <SortIcon k="age" />
+                  </button>
+                </th>
+                <th className="px-4 py-3.5 font-heading">
+                  <button className="hover:text-[#0F172A]" onClick={() => toggleSort('severity')}>
+                    AI Severity Grade <SortIcon k="severity" />
+                  </button>
+                </th>
+                <th className="px-4 py-3.5 font-heading">Right Eye (OD)</th>
+                <th className="px-4 py-3.5 font-heading">Left Eye (OS)</th>
+                <th className="px-5 py-3.5 font-heading">
+                  <button className="hover:text-[#0F172A]" onClick={() => toggleSort('uploaded')}>
+                    Upload Timestamp <SortIcon k="uploaded" />
+                  </button>
+                </th>
+                <th className="px-4 py-3.5 font-heading">Review Status</th>
+                <th className="px-6 py-3.5 text-right font-heading">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#0F172A]/[0.05]">
+              {filtered.map((v) => (
+                <tr
+                  key={v.visit_id}
+                  className="relative hover:bg-[#EA6C53]/[0.04] hover:shadow-[inset_2px_0_0_#EA6C53] transition-all duration-150 group"
+                >
+                  <td className="px-6 py-4">
+                    <Link to={`/visits/${v.visit_id}`} className="font-semibold text-[#0F172A] hover:text-[#EA6C53] text-sm transition-colors">
+                      {v.patient_name}
+                    </Link>
+                    <div className="font-mono text-[11px] text-[#64748B]/70 mt-0.5">{v.visit_id.slice(0, 14)}…</div>
+                  </td>
+
+                  <td className="px-4 py-4 font-mono text-[#0F172A] text-xs">
+                    {v.patient_age != null ? `${v.patient_age}y` : '—'}
+                  </td>
+
+                  <td className="px-4 py-4">
+                    <SeverityBadge score={v.worst_grade as SeverityScore | null} size="sm" />
+                  </td>
+
+                  <td className="px-4 py-4">{eyeCell(v.od)}</td>
+                  <td className="px-4 py-4">{eyeCell(v.os)}</td>
+
+                  <td className="px-5 py-4 font-mono text-[11px] text-[#64748B]">
+                    {formatDateTime(v.created_at)}
+                  </td>
+
+                  <td className="px-4 py-4">
+                    {v.clinical_evaluation?.status === 'finalized' ? (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[8px] font-mono text-[11px] font-semibold border border-[#EA6C53]/25 bg-[#EA6C53]/10 text-[#EA6C53]">
+                        <CheckCircle2 className="h-3.5 w-3.5 text-[#EA6C53]" />
+                        Finalized
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[8px] font-mono text-[11px] font-semibold border border-[#0F172A]/[0.06] bg-[#0F172A]/[0.02] text-[#64748B]">
+                        Unreviewed
+                      </span>
+                    )}
+                  </td>
+
+                  <td className="px-6 py-4 text-right">
+                    <Link
+                      to={`/visits/${v.visit_id}`}
+                      className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#0F172A]/[0.06] bg-white/70 px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-white hover:border-[#EA6C53]/25 hover:shadow-[0_4px_12px_rgba(59,91,219,0.15)] hover:-translate-y-0.5 transition-all"
+                    >
+                      Open Visit <ArrowRight className="h-3.5 w-3.5 text-[#EA6C53] transition-transform group-hover:translate-x-0.5" />
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function eyeCell(eye: RealVisitSummary['od']) {
+  if (!eye) return <span className="font-mono text-[#64748B]/70">—</span>
+  if (eye.quality === 'reject') {
+    return <span className="rounded-[6px] border border-[#DC2626]/25 bg-[#DC2626]/[0.06] text-[#DC2626] font-mono text-[10px] font-semibold px-2 py-0.5">Reject</span>
+  }
+  return (
+    <span className="inline-flex items-baseline gap-1 font-mono text-xs">
+      {eye.grade != null && (
+        <span className="font-semibold text-[#0F172A]">G{eye.grade}</span>
+      )}
+      <span className="text-[#64748B] text-[11px]">({eye.grade_name ?? eye.quality})</span>
+    </span>
   )
 }

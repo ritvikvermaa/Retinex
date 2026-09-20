@@ -77,18 +77,51 @@ export interface RealUploadResponse {
   result: RealResult
 }
 
+export interface RealClinicalEvaluation {
+  status: 'pending' | 'finalized'
+  decision: 'agree' | 'override' | null
+  override_grade: number | null
+  doctor_notes: string
+  finalized_at: string | null
+  finalized_by: string | null
+}
+
 export interface RealVisit {
   visit_id: string
+  patient_id?: string
+  patient_name?: string
+  patient_age?: number | null
+  created_at?: string
   od: RealResult | null
   os: RealResult | null
+  clinical_evaluation?: RealClinicalEvaluation | null
 }
 
 export interface RealVisitUploadResponse {
   success: boolean
   message: string
   visit_id: string
+  patient_id: string
   od: RealResult | null
   os: RealResult | null
+}
+
+export interface RealPatient {
+  patient_id: string
+  name: string
+  age: number
+}
+
+export interface RealVisitSummary {
+  visit_id: string
+  patient_id: string
+  patient_name: string
+  patient_age: number | null
+  created_at: string
+  od: { quality: string; grade: number | null; grade_name: string | null } | null
+  os: { quality: string; grade: number | null; grade_name: string | null } | null
+  worst_grade: number | null
+  clinical_evaluation?: RealClinicalEvaluation | null
 }
 
 function authHeaders(token: string): HeadersInit {
@@ -139,10 +172,12 @@ export async function uploadVisit(
   odFile: File | null,
   osFile: File | null,
   token: string,
+  patientId: string,
 ): Promise<RealVisitUploadResponse> {
   const form = new FormData()
   if (odFile) form.append('image_od', odFile)
   if (osFile) form.append('image_os', osFile)
+  form.append('patient_id', patientId)
 
   const res = await fetch(`${BASE}/api/visits`, {
     method: 'POST',
@@ -154,6 +189,30 @@ export async function uploadVisit(
     throw new Error(data.details ?? data.error ?? `Visit upload failed (${res.status})`)
   }
   return data as RealVisitUploadResponse
+}
+
+export async function createPatient(name: string, age: number, token: string): Promise<RealPatient> {
+  const res = await fetch(`${BASE}/api/patients`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+    body: JSON.stringify({ name, age }),
+  })
+  const data = await res.json()
+  if (!res.ok || !data.success) {
+    throw new Error(data.error ?? `Creating patient failed (${res.status})`)
+  }
+  return data.patient as RealPatient
+}
+
+export async function listVisits(token: string): Promise<RealVisitSummary[]> {
+  const res = await fetch(`${BASE}/api/visits`, {
+    headers: authHeaders(token),
+  })
+  const data = await res.json()
+  if (!res.ok || !data.success) {
+    throw new Error(data.error ?? `Fetching visits failed (${res.status})`)
+  }
+  return data.visits as RealVisitSummary[]
 }
 
 export async function getVisit(visitId: string, token: string): Promise<RealVisit> {
@@ -202,6 +261,7 @@ export async function fetchVisitAssetUrl(
 const LESION_CHANNEL_KEYS = ['microaneurysms', 'haemorrhages', 'hard_exudates', 'soft_exudates'] as const
 
 export interface RealAssetBundle {
+  originalUrl: string | null
   overlayUrl: string | null
   vesselUrl: string | null
   lesionUrls: Partial<Record<(typeof LESION_CHANNEL_KEYS)[number], string | null>>
@@ -217,7 +277,8 @@ async function bundleAssets(
   result: RealResult,
   fetchOne: (assetType: string) => Promise<string | null>,
 ): Promise<RealAssetBundle> {
-  const [overlayUrl, vesselUrl] = await Promise.all([
+  const [originalUrl, overlayUrl, vesselUrl] = await Promise.all([
+    fetchOne('original'),
     fetchOne('gradcam_overlay'),
     fetchOne('vessels'),
   ])
@@ -231,7 +292,7 @@ async function bundleAssets(
     for (const [key, url] of entries) lesionUrls[key] = url
   }
 
-  return { overlayUrl, vesselUrl, lesionUrls }
+  return { originalUrl, overlayUrl, vesselUrl, lesionUrls }
 }
 
 /** Asset bundle for a single-image real result (POST /api/images path). */
@@ -247,4 +308,25 @@ export async function fetchAllRealVisitAssets(
   token: string,
 ): Promise<RealAssetBundle> {
   return bundleAssets(eyeResult, (assetType) => fetchVisitAssetUrl(visitId, eye, assetType, token))
+}
+
+export async function saveVisitEvaluation(
+  visitId: string,
+  evaluation: {
+    decision: 'agree' | 'override'
+    override_grade?: number | null
+    doctor_notes?: string
+  },
+  token: string,
+): Promise<{ success: boolean; message: string; clinical_evaluation: RealClinicalEvaluation }> {
+  const res = await fetch(`${BASE}/api/visits/${visitId}/evaluation`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+    body: JSON.stringify(evaluation),
+  })
+  const data = await res.json()
+  if (!res.ok || !data.success) {
+    throw new Error(data.error ?? `Saving evaluation failed (${res.status})`)
+  }
+  return data
 }

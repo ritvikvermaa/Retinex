@@ -197,7 +197,7 @@ function ResponsiveHeroBanner({
                     <Menu className="h-5 w-5 text-white/90" />
                   </button>
                 </>
-              ) : (
+              ) : ctaButtonText ? (
                 <a
                   href={ctaButtonHref}
                   onClick={(e) => handleNavigate(e, ctaButtonHref)}
@@ -206,7 +206,7 @@ function ResponsiveHeroBanner({
                   {ctaButtonText}
                   <ArrowUpRight className="h-4 w-4" />
                 </a>
-              )}
+              ) : null}
             </div>
 
             {navLinks.length > 0 && mobileMenuOpen && (
@@ -237,12 +237,18 @@ function ResponsiveHeroBanner({
           <div className="mx-auto w-full max-w-7xl px-6">
             <div className="mx-auto max-w-3xl text-center">
               <h1 className="animate-fade-slide-in-2 font-instrument-serif text-4xl font-normal leading-tight tracking-tight text-white sm:text-5xl md:text-6xl lg:text-7xl">
-                {[title, titleLine2, titleLine3].filter(Boolean).map((line, index) => (
-                  <span key={index} className="block">
-                    {line}
-                  </span>
-                ))}
+                {title}
               </h1>
+
+              {[titleLine2, titleLine3].some(Boolean) && (
+                <p className="mx-auto mt-5 max-w-2xl animate-fade-slide-in-3 text-xl font-medium text-white/85 sm:text-2xl">
+                  {[titleLine2, titleLine3].filter(Boolean).map((line, index) => (
+                    <span key={index} className="block">
+                      {line}
+                    </span>
+                  ))}
+                </p>
+              )}
 
               {badgeText && (
                 <div className="mt-8 inline-flex max-w-full animate-fade-slide-in-3 flex-wrap items-center justify-center gap-x-3 gap-y-1.5 rounded-2xl bg-white/10 px-2.5 py-2 ring-1 ring-white/15 backdrop-blur">

@@ -226,6 +226,46 @@ const PipelineStatusSchema = new Schema(
 );
 
 // ---------------------------------------------------------
+// Clinical Evaluation
+// ---------------------------------------------------------
+
+// Same shape as Visit.clinical_evaluation -- synced onto the matching
+// Result document(s) whenever a visit is finalized, so a Result read in
+// isolation reflects the doctor's reviewed/overridden grade instead of
+// only the raw AI output.
+const ClinicalEvaluationSchema = new Schema(
+    {
+        status: {
+            type: String,
+            enum: ["pending", "finalized"],
+            default: "pending",
+        },
+        decision: {
+            type: String,
+            enum: ["agree", "override", null],
+            default: null,
+        },
+        override_grade: {
+            type: Number,
+            default: null,
+        },
+        doctor_notes: {
+            type: String,
+            default: "",
+        },
+        finalized_at: {
+            type: Date,
+            default: null,
+        },
+        finalized_by: {
+            type: String,
+            default: null,
+        },
+    },
+    { _id: false }
+);
+
+// ---------------------------------------------------------
 // Main Result Schema
 // ---------------------------------------------------------
 
@@ -308,6 +348,11 @@ const ResultSchema = new Schema(
 
         neovascularization: {
             type: NeovascularizationSchema,
+            default: null,
+        },
+
+        clinical_evaluation: {
+            type: ClinicalEvaluationSchema,
             default: null,
         },
     },

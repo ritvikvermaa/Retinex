@@ -48,6 +48,17 @@ const VisitSchema = new Schema(
             index: true,
         },
 
+        // Plain UUID string, same convention as visit_id/image_id -- not
+        // a Mongoose ObjectId ref, since Patient.patient_id is likewise a
+        // UUID string rather than a Mongo _id. Joins are done manually in
+        // the route handler (fetch the user's patients, map by
+        // patient_id) rather than via .populate().
+        patient_id: {
+            type: String,
+            required: true,
+            index: true,
+        },
+
         user_id: {
             type: Schema.Types.ObjectId,
             ref: "User",
@@ -71,6 +82,36 @@ const VisitSchema = new Schema(
         os: {
             type: EmbeddedResultSchema,
             default: null,
+        },
+
+        // Clinical finalization and doctor decision (Agree with AI or Override)
+        clinical_evaluation: {
+            status: {
+                type: String,
+                enum: ["pending", "finalized"],
+                default: "pending",
+            },
+            decision: {
+                type: String,
+                enum: ["agree", "override", null],
+                default: null,
+            },
+            override_grade: {
+                type: Number,
+                default: null,
+            },
+            doctor_notes: {
+                type: String,
+                default: "",
+            },
+            finalized_at: {
+                type: Date,
+                default: null,
+            },
+            finalized_by: {
+                type: String,
+                default: null,
+            },
         },
     },
     {

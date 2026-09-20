@@ -1,94 +1,356 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
+import { Eye, Layers, ZoomIn, ZoomOut, RotateCcw, Sparkles } from 'lucide-react'
 import type { RealResult } from '../api/realApi'
+
+export type FundusLayer = 'overlay' | 'original' | 'vessels' | 'lesions'
 
 interface Props {
   result: RealResult
-  overlayUrl: string | null
+  originalUrl?: string | null
+  overlayUrl?: string | null
+  vesselUrl?: string | null
+  lesionUrls?: Partial<Record<string, string | null>>
+  selectedLesionKey?: string | null
 }
 
-/**
- * Renders the real Grad-CAM overlay PNG for a real (non-mock) result, with
- * optic-disc/fovea markers positioned correctly on top of it.
- *
- * The overlay is NOT the full original photo: gradcam.py builds it from a
- * center-cropped square of the original (`crop_region.left/top/side`),
- * then resizes that crop down to the model's `img_size` before compositing
- * the heatmap. So a marker at (x, y) in original-photo pixel space must be
- * re-expressed relative to the crop before it can be placed as a
- * percentage over the (possibly much smaller) saved overlay image:
- *
- *   pct = (coord - crop_region.{left,top}) / crop_region.side
- *
- * This is scale-invariant, so it's correct regardless of the overlay's
- * actual saved resolution.
- */
-export default function RealFundus({ result, overlayUrl }: Props) {
-  const [naturalSize, setNaturalSize] = useState<{ w: number; h: number } | null>(null)
+export default function RealFundus({
+  result,
+  originalUrl,
+  overlayUrl,
+  vesselUrl,
+  lesionUrls,
+  selectedLesionKey,
+}: Props) {
+  const [activeLayer, setActiveLayer] = useState<FundusLayer>('overlay')
+  const [showMarkers, setShowMarkers] = useState(true)
+  const [zoom, setZoom] = useState(1)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  // Switch to lesions layer when a lesion channel is explicitly clicked
+  useEffect(() => {
+    if (selectedLesionKey) {
+      setActiveLayer('lesions')
+    }
+  }, [selectedLesionKey])
+
   const crop = result.grad_cam?.crop_region
 
-  const toPct = (x: number, y: number) => {
+  const getMarkerPct = (x: number, y: number) => {
     if (!crop) return null
-    return {
-      left: ((x - crop.left) / crop.side) * 100,
-      top: ((y - crop.top) / crop.side) * 100,
+    let left: number
+    let top: number
+
+    if (activeLayer === 'original' && crop.original_width && crop.original_height) {
+      left = (x / crop.original_width) * 100
+      top = (y / crop.original_height) * 100
+    } else if (crop.side && crop.side > 0) {
+      left = ((x - crop.left) / crop.side) * 100
+      top = ((y - crop.top) / crop.side) * 100
+    } else {
+      return null
     }
+
+    if (left < 0 || left > 100 || top < 0 || top > 100) return null
+    return { left, top }
   }
 
-  const markers: { x: number; y: number; label: string; color: string }[] = []
-  if (result.optic_disc?.location) {
-    const { x, y } = result.optic_disc.location
-    markers.push({ x, y, label: 'Optic disc', color: '#22d3ee' })
+  interface MarkerItem {
+    id: 'optic_disc' | 'fovea'
+    x: number
+    y: number
+    label: string
+    color: string
   }
-  if (result.fovea?.location) {
-    const { x, y } = result.fovea.location
-    markers.push({ x, y, label: 'Fovea', color: '#facc15' })
+
+  const activeMarkers: MarkerItem[] = []
+
+  // Only render marker if location is explicitly present and numeric
+  if (
+    result.optic_disc?.location &&
+    typeof result.optic_disc.location.x === 'number' &&
+    typeof result.optic_disc.location.y === 'number' &&
+    !isNaN(result.optic_disc.location.x) &&
+    !isNaN(result.optic_disc.location.y)
+  ) {
+    activeMarkers.push({
+      id: 'optic_disc',
+      x: result.optic_disc.location.x,
+      y: result.optic_disc.location.y,
+      label: 'Optic Disc',
+      color: '#FFFFFF',
+    })
   }
+
+  if (
+    result.fovea?.location &&
+    typeof result.fovea.location.x === 'number' &&
+    typeof result.fovea.location.y === 'number' &&
+    !isNaN(result.fovea.location.x) &&
+    !isNaN(result.fovea.location.y)
+  ) {
+    activeMarkers.push({
+      id: 'fovea',
+      x: result.fovea.location.x,
+      y: result.fovea.location.y,
+      label: 'Fovea',
+      color: '#F59E0B',
+    })
+  }
+
+  const positionedMarkers = activeMarkers
+    .map((m) => {
+      const pos = getMarkerPct(m.x, m.y)
+      return pos ? { ...m, pos } : null
+    })
+    .filter((m): m is MarkerItem & { pos: { left: number; top: number } } => m !== null)
+
+  const getLabelClasses = (
+    current: { left: number; top: number; id: string },
+    other?: { left: number; top: number; id: string },
+  ) => {
+    const isNearRightEdge = current.left > 75
+    const isNearLeftEdge = current.left < 25
+    const isNearTopEdge = current.top < 20
+    const isNearBottomEdge = current.top > 80
+
+    if (other) {
+      const dx = current.left - other.left
+      const dy = current.top - other.top
+      const dist = Math.hypot(dx, dy)
+
+      // When markers are close together, separate them vertically to avoid colliding
+      if (dist < 22) {
+        if (current.top <= other.top) {
+          // Current is above other: place label ABOVE marker
+          const hAlign = isNearRightEdge
+            ? 'right-0'
+            : isNearLeftEdge
+              ? 'left-0'
+              : 'left-1/2 -translate-x-1/2'
+          return `bottom-5 ${hAlign}`
+        } else {
+          // Current is below other: place label BELOW marker
+          const hAlign = isNearRightEdge
+            ? 'right-0'
+            : isNearLeftEdge
+              ? 'left-0'
+              : 'left-1/2 -translate-x-1/2'
+          return `top-5 ${hAlign}`
+        }
+      }
+    }
+
+    // When well separated, choose best side avoiding container boundaries
+    if (isNearRightEdge) {
+      return 'right-5 top-1/2 -translate-y-1/2'
+    }
+    if (isNearLeftEdge) {
+      return 'left-5 top-1/2 -translate-y-1/2'
+    }
+    if (isNearTopEdge) {
+      return 'top-5 left-1/2 -translate-x-1/2'
+    }
+    if (isNearBottomEdge) {
+      return 'bottom-5 left-1/2 -translate-x-1/2'
+    }
+
+    return 'left-5 top-1/2 -translate-y-1/2'
+  }
+
+  // Determine which image URL to show
+  let currentImageUrl: string | null = overlayUrl ?? null
+  if (activeLayer === 'original') {
+    currentImageUrl = originalUrl ?? overlayUrl ?? null
+  } else if (activeLayer === 'vessels') {
+    currentImageUrl = vesselUrl ?? overlayUrl ?? null
+  } else if (activeLayer === 'lesions') {
+    const specificLesionUrl = selectedLesionKey ? lesionUrls?.[selectedLesionKey] : null
+    currentImageUrl =
+      specificLesionUrl ??
+      lesionUrls?.['hard_exudates'] ??
+      lesionUrls?.['haemorrhages'] ??
+      overlayUrl ??
+      null
+  }
+
+  const handleZoomIn = () => setZoom((z) => Math.min(z + 0.3, 3))
+  const handleZoomOut = () => setZoom((z) => Math.max(z - 0.3, 1))
+  const handleResetZoom = () => setZoom(1)
 
   return (
-    <div>
-      <div className="relative overflow-hidden rounded-sm border border-border bg-black">
-        {overlayUrl ? (
-          <img
-            src={overlayUrl}
-            alt="Grad-CAM overlay"
-            className="w-full"
-            onLoad={(e) =>
-              setNaturalSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
-            }
-          />
-        ) : (
-          <div className="grid h-64 place-items-center text-sm text-muted">Overlay not available.</div>
-        )}
-        {naturalSize &&
-          crop &&
-          markers.map((m) => {
-            const pct = toPct(m.x, m.y)
-            if (!pct) return null
-            return (
-              <div
-                key={m.label}
-                title={`${m.label} (${m.x.toFixed(0)}, ${m.y.toFixed(0)})`}
-                className="absolute grid h-4 w-4 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 text-[0px]"
-                style={{
-                  left: `${pct.left}%`,
-                  top: `${pct.top}%`,
-                  borderColor: m.color,
-                  boxShadow: '0 0 0 2px rgba(0,0,0,0.5)',
-                }}
-              />
-            )
-          })}
-      </div>
-      {markers.length > 0 && (
-        <div className="mt-2 flex gap-3 text-[11px] text-muted">
-          {markers.map((m) => (
-            <span key={m.label} className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full" style={{ background: m.color }} />
-              {m.label}
-            </span>
-          ))}
+    <div className="flex flex-col gap-2.5">
+      {/* Precision Controls Toolbar as Compact Cohesive Bar */}
+      <div className="flex flex-wrap items-center gap-2 rounded-[10px] border border-black/[0.06] bg-black/[0.03] p-1.5">
+        {/* Layer Selection Segmented Buttons */}
+        <div className="flex flex-wrap items-center gap-0.5 bg-white p-0.5 rounded-[8px] border border-black/[0.06]">
+          <button
+            type="button"
+            onClick={() => setActiveLayer('overlay')}
+            className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded transition-all duration-150 ${
+              activeLayer === 'overlay'
+                ? 'bg-[#6B8F71] text-white'
+                : 'text-[#8A8580] hover:text-[#2B2B28] hover:bg-black/[0.02]'
+            }`}
+          >
+            <Sparkles className="h-3 w-3" />
+            Heatmap
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveLayer('original')}
+            className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded transition-all duration-150 ${
+              activeLayer === 'original'
+                ? 'bg-[#6B8F71] text-white'
+                : 'text-[#8A8580] hover:text-[#2B2B28] hover:bg-black/[0.02]'
+            }`}
+          >
+            <Eye className="h-3 w-3" />
+            Raw Fundus
+          </button>
+
+          {vesselUrl && (
+            <button
+              type="button"
+              onClick={() => setActiveLayer('vessels')}
+              className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded transition-all duration-150 ${
+                activeLayer === 'vessels'
+                  ? 'bg-[#6B8F71] text-white'
+                : 'text-[#8A8580] hover:text-[#2B2B28] hover:bg-black/[0.02]'
+            }`}
+            >
+              <Layers className="h-3 w-3" />
+              Vessel Map
+            </button>
+          )}
+
+          {lesionUrls && Object.keys(lesionUrls).length > 0 && (
+            <button
+              type="button"
+              onClick={() => setActiveLayer('lesions')}
+              className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded transition-all duration-150 ${
+                activeLayer === 'lesions'
+                  ? 'bg-[#6B8F71] text-white'
+                  : 'text-[#8A8580] hover:text-[#2B2B28] hover:bg-black/[0.02]'
+              }`}
+            >
+              <Layers className="h-3 w-3" />
+              Lesions
+            </button>
+          )}
         </div>
-      )}
+
+        <div className="h-4 w-px bg-black/[0.12] mx-0.5 hidden sm:block" />
+
+        {/* Anatomical Markers Toggle & Zoom Controls */}
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShowMarkers((m) => !m)}
+            className={`px-2.5 py-1 text-xs font-semibold rounded-[8px] border transition-all duration-150 ${
+              showMarkers
+                ? 'border-[#6B8F71]/40 bg-[#6B8F71]/10 text-[#6B8F71]'
+                : 'border-black/[0.06] bg-white text-[#8A8580] hover:text-[#2B2B28]'
+            }`}
+          >
+            Markers: {showMarkers ? 'ON' : 'OFF'}
+          </button>
+
+          <div className="flex items-center rounded-[8px] border border-black/[0.06] bg-white">
+            <button
+              type="button"
+              onClick={handleZoomOut}
+              className="p-1 text-[#8A8580] hover:text-[#2B2B28] transition-colors border-r border-black/[0.06]"
+              title="Zoom out"
+            >
+              <ZoomOut className="h-3 w-3" />
+            </button>
+            <span className="px-2 font-mono text-xs font-semibold text-[#2B2B28]">
+              {zoom.toFixed(1)}x
+            </span>
+            <button
+              type="button"
+              onClick={handleZoomIn}
+              className="p-1 text-[#8A8580] hover:text-[#2B2B28] transition-colors border-l border-black/[0.06]"
+              title="Zoom in"
+            >
+              <ZoomIn className="h-3 w-3" />
+            </button>
+          </div>
+
+          {zoom !== 1 && (
+            <button
+              type="button"
+              onClick={handleResetZoom}
+              className="p-1 text-[#8A8580] hover:text-[#2B2B28] rounded-[8px] border border-black/[0.06] bg-white"
+              title="Reset zoom"
+            >
+              <RotateCcw className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Optical Imaging Stage: snug container with photo filling edge-to-edge */}
+      <div
+        ref={containerRef}
+        className="relative overflow-hidden rounded-[16px] border border-black/[0.06] bg-black flex items-center justify-center h-[460px] w-full max-w-[560px] mx-auto shadow-card"
+      >
+        {currentImageUrl ? (
+          <div
+            className="relative h-full flex items-center justify-center transition-transform duration-150 ease-out"
+            style={{ transform: `scale(${zoom})` }}
+          >
+            {/* The wrapper that hugs the image exactly so marker percentages match image coordinates */}
+            <div className="relative inline-flex items-center justify-center h-full max-w-full">
+              <img
+                src={currentImageUrl}
+                alt="Retinal Fundus Scanned View"
+                className="h-full w-auto max-w-full object-contain block rounded-[10px] select-none"
+              />
+
+              {/* Optic Disc & Fovea Marker Reticles */}
+              {showMarkers &&
+                positionedMarkers.map((m) => {
+                  const other = positionedMarkers.find((o) => o.id !== m.id)
+                  const labelClass = getLabelClasses(
+                    { left: m.pos.left, top: m.pos.top, id: m.id },
+                    other ? { left: other.pos.left, top: other.pos.top, id: other.id } : undefined,
+                  )
+
+                  return (
+                    <div
+                      key={m.id}
+                      className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+                      style={{ left: `${m.pos.left}%`, top: `${m.pos.top}%` }}
+                    >
+                      <div
+                        className="h-4 w-4 rounded-full border-2 border-dashed animate-pulse"
+                        style={{ borderColor: m.color }}
+                      />
+                      <span
+                        className={`absolute whitespace-nowrap font-mono text-[10px] font-semibold px-2 py-0.5 rounded-full bg-black/85 text-white border border-white/20 ${labelClass}`}
+                      >
+                        {m.label}
+                      </span>
+                    </div>
+                  )
+                })}
+            </div>
+          </div>
+        ) : (
+          <div className="text-center font-mono text-xs text-[#8A8580]/70 p-8">
+            Fundus scan unavailable.
+          </div>
+        )}
+
+        {/* Zoom Indicator when zoomed */}
+        {zoom !== 1 && (
+          <div className="absolute bottom-3 left-3 pointer-events-none font-mono text-[11px] text-white/90 bg-black/70 backdrop-blur-sm px-2.5 py-0.5 rounded-full border border-white/10">
+            Zoom: {zoom.toFixed(1)}x
+          </div>
+        )}
+      </div>
     </div>
   )
 }

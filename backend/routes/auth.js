@@ -11,9 +11,11 @@ const router = express.Router();
 router.post("/login", async (req, res) => {
     try {
         const { email, password } = req.body;
+        console.log(`[AUTH] Login attempt for email: "${email}" from origin: "${req.headers.origin}"`);
 
         // Validate input
         if (!email || !password) {
+            console.log("[AUTH] Rejected: missing email or password");
             return res.status(400).json({
                 success: false,
                 message: "Email and password are required"
@@ -26,6 +28,7 @@ router.post("/login", async (req, res) => {
         });
 
         if (!user) {
+            console.log(`[AUTH] Rejected: user not found for "${email.toLowerCase()}"`);
             return res.status(401).json({
                 success: false,
                 message: "Invalid email or password"
