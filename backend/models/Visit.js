@@ -72,6 +72,40 @@ const VisitSchema = new Schema(
             default: Date.now,
         },
 
+        // Doctor this visit was routed to by the technician. null = any
+        // doctor may pick it up.
+        assigned_doctor_id: {
+            type: Schema.Types.ObjectId,
+            ref: "User",
+            default: null,
+            index: true,
+        },
+
+        // Server-side state of the MATLAB + AI run. The upload request
+        // returns as soon as the visit is accepted; the pipeline then runs
+        // in the background, so this is what every client (technician
+        // roster, refresh, another device) reads to show "processing".
+        // Visits created before this field existed count as complete.
+        processing: {
+            status: {
+                type: String,
+                enum: ["processing", "complete", "failed"],
+                default: "complete",
+            },
+            error: {
+                type: String,
+                default: null,
+            },
+            started_at: {
+                type: Date,
+                default: null,
+            },
+            finished_at: {
+                type: Date,
+                default: null,
+            },
+        },
+
         // Independently nullable: a visit may have only one eye uploaded,
         // or processing may still be pending/failed for one side.
         od: {
@@ -101,6 +135,14 @@ const VisitSchema = new Schema(
                 default: null,
             },
             doctor_notes: {
+                type: String,
+                default: "",
+            },
+            prescription: {
+                type: String,
+                default: "",
+            },
+            diet: {
                 type: String,
                 default: "",
             },

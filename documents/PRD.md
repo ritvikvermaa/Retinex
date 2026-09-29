@@ -1,22 +1,59 @@
 # Product Requirements Document (PRD)
 
 ## 1. Objective
-To deliver a secure, scalable, and highly accurate AI system for early detection of Diabetic Retinopathy, thereby reducing the workload of ophthalmologists and preventing blindness through early intervention.
+Deliver a secure, role-based clinic workflow that takes a patient from
+walk-in registration to a doctor-signed diabetic retinopathy (DR) report,
+with AI-assisted triage speeding up review and the patient able to follow
+their own case end to end.
 
-## 2. Target Audience
-- **Ophthalmologists & Optometrists**: For second opinions and triage of patient scans.
-- **General Practitioners**: To quickly screen diabetic patients in primary care settings without immediate referral to a specialist.
+## 2. Target Audience / Roles
+- **Technicians**: register patients and capture/upload fundus images at
+  the point of care.
+- **Ophthalmologists / Doctors**: review AI-flagged cases, confirm or
+  override the grade, and issue the clinical report.
+- **Patients**: track their own case status and receive their finalized
+  report without a clinic visit.
+- **Admins**: manage staff accounts and monitor platform-level activity,
+  with no access to clinical data.
 
 ## 3. Problem Statement
-Diabetic Retinopathy is a leading cause of blindness globally. Manual screening of retinal fundus images is time-consuming and requires specialized training, creating a bottleneck in early diagnosis and treatment. 
+Diabetic Retinopathy is a leading cause of preventable blindness. Manual
+screening is slow and specialist-bottlenecked, and patients are often left
+without visibility into where their case stands between capture and
+diagnosis. RetinEx addresses both: AI triage speeds up the doctor's
+review, and a patient portal closes the visibility gap.
 
 ## 4. Key Functional Requirements
-- **Scan Upload & Processing**: Batch upload of high-resolution fundus images with basic preprocessing (crop, color normalization), from a single shared clinic workstation.
-- **Patient Review Queue**: A single view of every patient and their latest screening status, sorted by AI-determined priority.
-- **AI Analysis**: Rapid classification of the DR severity (None, Mild, Moderate, Severe, Proliferative) and generation of a heatmap (Grad-CAM) indicating lesion areas.
-- **Report Generation**: Exportable PDF reports combining patient data, the original scan, the AI prediction, and the doctor's final notes.
+- **Patient registration**: technician-entered name, age, and phone
+  number, instantly queued for scanning.
+- **Scan capture**: per-eye (OD/OS) image upload with doctor assignment.
+- **AI analysis**: severity grading, referable-DR flagging, Grad-CAM and
+  lesion/vessel segmentation overlays, image-quality gating.
+- **Clinical review**: doctor-facing queue sorted by AI priority, per-eye
+  overlay review, notes/prescription/dietary-recommendation capture,
+  agree/override decision, and finalize-and-push-to-patient.
+- **Patient tracking & reporting**: phone/OTP login, live status tracker,
+  finalized report view with text-to-speech and WhatsApp sharing.
+- **Admin oversight**: staff account approval and platform-level
+  (non-clinical) metrics.
+- **Notifications**: real-time alerts to staff as cases move through the
+  pipeline.
 
 ## 5. Non-Functional Requirements
-- **Performance**: AI inference must complete in under 5 seconds per image.
-- **Compliance**: Adherence to HIPAA, GDPR, and HL7/FHIR data standards for interoperability.
-- **Availability**: 99.9% uptime SLA for the core inference API.
+- **Performance**: AI inference should complete fast enough that a
+  technician can hand off a case and move to the next patient without a
+  meaningful wait (demo target: a few seconds per visit).
+- **Compliance**: patient data handling should be built with HIPAA/GDPR-
+  style principles in mind (least-privilege role access — the admin wall
+  in particular — and phone numbers/OTPs treated as sensitive).
+- **Reliability**: a case's status must never be ambiguous between the
+  technician, doctor, and patient views — all three read the same
+  underlying visit state.
+
+## 6. Known Gaps (see `API_ROUTES.md` / `DATABASE_SCHEMA.md`)
+The backend currently only supports the doctor-facing slice of this flow
+(single-role JWT auth, patient name/age, two-eye visit upload and
+finalize). Phone/OTP patient auth, technician/admin roles, doctor
+assignment, notifications, and prescription/dietary-recommendation
+storage are not yet implemented — the frontend for all of these exists
+and currently runs on local/mock state pending that backend work.

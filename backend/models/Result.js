@@ -253,6 +253,14 @@ const ClinicalEvaluationSchema = new Schema(
             type: String,
             default: "",
         },
+        prescription: {
+            type: String,
+            default: "",
+        },
+        diet: {
+            type: String,
+            default: "",
+        },
         finalized_at: {
             type: Date,
             default: null,

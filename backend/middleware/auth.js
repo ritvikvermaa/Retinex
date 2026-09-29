@@ -43,4 +43,17 @@ const authMiddleware = (req, res, next) => {
     }
 };
 
+// Role gate, used AFTER authMiddleware: requireRole("doctor", "admin").
+// Tokens carry `role` (staff: doctor/technician/admin/reviewer; patients:
+// "patient", issued by POST /api/auth/patient/login).
+authMiddleware.requireRole = (...roles) => (req, res, next) => {
+    if (!req.user || !roles.includes(req.user.role)) {
+        return res.status(403).json({
+            success: false,
+            message: "You do not have permission to do that"
+        });
+    }
+    next();
+};
+
 module.exports = authMiddleware;

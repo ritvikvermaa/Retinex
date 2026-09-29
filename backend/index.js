@@ -12,10 +12,17 @@ const { connectDB } = require("./config/db");
 const Result = require("./models/Result");
 const Visit = require("./models/Visit");
 const Patient = require("./models/Patient");
+const User = require("./models/User");
 const { upload, uploadVisit, UPLOAD_DIR } = require("./middleware/upload");
 
 const authRoutes = require("./routes/auth");
 const authMiddleware = require("./middleware/auth");
+
+// Role gates (see middleware/auth.js). Tokens carry `role`.
+const { requireRole } = authMiddleware;
+const anyStaff = requireRole("doctor", "reviewer", "technician", "admin");
+const canRegister = requireRole("technician", "doctor", "admin");
+const canReview = requireRole("doctor", "admin");
 
 const { getMockMatlabResult } = require("../MATLAB/mock/mockMatlabResult");
 
@@ -643,6 +650,9 @@ function getAssetPathForType(resultDoc, assetType) {
 
     const assetMap = {
 
+        enhanced:
+            resultDoc.image_quality?.enhanced_image_path,
+
         gradcam_heatmap:
             resultDoc.grad_cam?.heatmap_path,
 
@@ -731,6 +741,7 @@ function sendAssetFile(res, assetPath) {
 app.get(
     "/api/results/:imageId",
     authMiddleware,
+    anyStaff,
     async (req, res) => {
 
         try {
@@ -781,6 +792,7 @@ app.get(
 app.get(
     "/api/results/:imageId/assets/:assetType",
     authMiddleware,
+    anyStaff,
     async (req, res) => {
 
         try {
@@ -864,6 +876,7 @@ app.get(
 app.post(
     "/api/images",
     authMiddleware,
+    anyStaff,
     (req, res) => {
 
         upload.single("image")(
@@ -1021,13 +1034,14 @@ app.post(
 app.post(
     "/api/patients",
     authMiddleware,
+    canRegister,
     async (req, res) => {
 
         try {
 
-            const { name, age } = req.body || {};
+            const { name, age, phone, gender, diabetic_history } = req.body || {};
 
-            if (!name || age === undefined || age === null || age === "") {
+            if (!name || !String(name).trim() || age === undefined || age === null || age === "") {
 
                 return res.status(400).json({
                     success: false,
@@ -1047,12 +1061,41 @@ app.post(
 
             }
 
+            // Patients sign in by phone, so it must be a usable, unique number.
+            const phoneDigits =
+                String(phone || "").replace(/\D/g, "").slice(-10);
+
+            if (phoneDigits.length !== 10) {
+
+                return res.status(400).json({
+                    success: false,
+                    error: "A valid 10-digit \"phone\" number is required."
+                });
+
+            }
+
+            const existing =
+                await Patient.findOne({ phone: phoneDigits });
+
+            if (existing) {
+
+                return res.status(409).json({
+                    success: false,
+                    error: `A patient (${existing.name}) is already registered with this phone number.`
+                });
+
+            }
+
             const patient =
                 await Patient.create({
                     patient_id: crypto.randomUUID(),
                     user_id: req.user.userId,
-                    name,
-                    age: ageNumber
+                    name: String(name).trim(),
+                    age: ageNumber,
+                    phone: phoneDigits,
+                    gender: ["male", "female", "other"].includes(gender) ? gender : "",
+                    diabetic_history:
+                        typeof diabetic_history === "boolean" ? diabetic_history : null
                 });
 
             return res.status(201).json({
@@ -1079,25 +1122,19 @@ app.post(
 
 
 // =====================================================
-// List Patients
-// Protected by JWT Authentication
+// List Patients (clinic-wide, staff only)
 // =====================================================
 
-// Scoped to the logged-in doctor's own patients, matching how Result/
-// Visit are already scoped by user_id -- not "every patient in the
-// clinic," even though this is a single-clinic demo. Simpler to reason
-// about, and consistent with the rest of the backend's ownership model.
 app.get(
     "/api/patients",
     authMiddleware,
+    anyStaff,
     async (req, res) => {
 
         try {
 
             const patients =
-                await Patient.find({
-                    user_id: req.user.userId
-                }).sort({ created_at: -1 });
+                await Patient.find({}).sort({ created_at: -1 });
 
             return res.status(200).json({
                 success: true,
@@ -1123,6 +1160,198 @@ app.get(
 
 
 // =====================================================
+// The logged-in patient's own record
+// =====================================================
+
+app.get(
+    "/api/patients/me",
+    authMiddleware,
+    requireRole("patient"),
+    async (req, res) => {
+
+        try {
+
+            const patient =
+                await Patient.findOne({
+                    patient_id: req.user.patientId
+                });
+
+            if (!patient) {
+
+                return res.status(404).json({
+                    success: false,
+                    error: "Patient record not found"
+                });
+
+            }
+
+            return res.status(200).json({
+                success: true,
+                patient
+            });
+
+        } catch (error) {
+
+            return res.status(500).json({
+                success: false,
+                error: error.message
+            });
+
+        }
+
+    }
+);
+
+
+// =====================================================
+// List Doctors (for the technician's "assign to doctor" picker)
+// =====================================================
+
+app.get(
+    "/api/doctors",
+    authMiddleware,
+    anyStaff,
+    async (req, res) => {
+
+        try {
+
+            const doctors =
+                await User.find({ role: "doctor" })
+                    .select("name email")
+                    .sort({ name: 1 });
+
+            return res.status(200).json({
+                success: true,
+                doctors: doctors.map((d) => ({
+                    id: String(d._id),
+                    name: d.name
+                }))
+            });
+
+        } catch (error) {
+
+            return res.status(500).json({
+                success: false,
+                error: error.message
+            });
+
+        }
+
+    }
+);
+
+
+// =====================================================
+// Background visit processing
+// =====================================================
+
+// POST /api/visits answers as soon as the visit is accepted; the (slow)
+// MATLAB + AI run happens here afterwards and writes its outcome onto the
+// Visit (`processing.status`). Jobs run one at a time: MATLAB's licence may
+// not allow two `matlab -batch` sessions, and the GPU is shared anyway.
+let pipelineQueue = Promise.resolve();
+
+function enqueuePipelineJob(job) {
+
+    pipelineQueue =
+        pipelineQueue
+            .then(job)
+            .catch((error) => {
+                console.error("Pipeline job crashed:", error);
+            });
+
+    return pipelineQueue;
+
+}
+
+async function runVisitPipeline({
+    visitId,
+    odFile,
+    osFile,
+    odImageId,
+    osImageId,
+    userId,
+    mockQuality
+}) {
+
+    try {
+
+        console.log(`Visit ${visitId}: AI analysis started`);
+
+        let odResult = null;
+        let osResult = null;
+
+        for (const [file, imageId, eye] of [
+            [odFile, odImageId, "od"],
+            [osFile, osImageId, "os"]
+        ]) {
+
+            if (!file) continue;
+
+            const result =
+                await processImageForResult(
+                    file.path,
+                    imageId,
+                    userId,
+                    mockQuality
+                );
+
+            await Result.findOneAndUpdate(
+                { image_id: imageId },
+                result,
+                {
+                    new: true,
+                    upsert: true,
+                    runValidators: true,
+                    setDefaultsOnInsert: true
+                }
+            );
+
+            if (eye === "od") odResult = result;
+            else osResult = result;
+
+        }
+
+        await Visit.findOneAndUpdate(
+            { visit_id: visitId },
+            {
+                $set: {
+                    od: odResult,
+                    os: osResult,
+                    "processing.status": "complete",
+                    "processing.error": null,
+                    "processing.finished_at": new Date()
+                }
+            },
+            { runValidators: true }
+        );
+
+        console.log(`Visit ${visitId}: AI analysis complete`);
+
+    } catch (error) {
+
+        // The raw error (often a Python traceback) stays in the server
+        // log; the visit only carries a message fit to show to a user.
+        console.error(`Visit ${visitId}: AI analysis FAILED:`, error);
+
+        await Visit.updateOne(
+            { visit_id: visitId },
+            {
+                $set: {
+                    "processing.status": "failed",
+                    "processing.error":
+                        "The AI analysis could not be completed for these images. Please upload the scans again.",
+                    "processing.finished_at": new Date()
+                }
+            }
+        ).catch((e) => console.error("Could not record failure:", e));
+
+    }
+
+}
+
+
+// =====================================================
 // Two-Eye Visit Upload + AI Processing
 // Protected by JWT Authentication
 // =====================================================
@@ -1135,6 +1364,7 @@ app.get(
 app.post(
     "/api/visits",
     authMiddleware,
+    canRegister,
     (req, res) => {
 
         uploadVisit.fields([
@@ -1168,12 +1398,19 @@ app.post(
                 // No file uploaded
                 // -----------------------------------------
 
-                if (!odFile && !osFile) {
+                // A screening needs BOTH eyes: a single eye can't support a
+                // reliable per-patient assessment.
+                if (!odFile || !osFile) {
+
+                    // don't leave the half-uploaded file behind
+                    for (const f of [odFile, osFile]) {
+                        if (f) fs.unlink(f.path, () => {});
+                    }
 
                     return res.status(400).json({
                         success: false,
                         error:
-                            'No file uploaded. Send at least one of "image_od"/"image_os" as multipart/form-data.'
+                            'Both eyes are required. Send "image_od" (right eye) and "image_os" (left eye) as multipart/form-data.'
                     });
 
                 }
@@ -1197,8 +1434,7 @@ app.post(
 
                 const patient =
                     await Patient.findOne({
-                        patient_id: patientId,
-                        user_id: req.user.userId
+                        patient_id: patientId
                     });
 
                 if (!patient) {
@@ -1206,8 +1442,37 @@ app.post(
                     return res.status(400).json({
                         success: false,
                         error:
-                            `No patient found with patient_id "${patientId}" for this account.`
+                            `No patient found with patient_id "${patientId}".`
                     });
+
+                }
+
+
+                // -----------------------------------------
+                // Optional doctor assignment
+                // -----------------------------------------
+
+                let assignedDoctorId = null;
+
+                if (req.body?.assigned_doctor_id) {
+
+                    const doctor =
+                        await User.findOne({
+                            _id: req.body.assigned_doctor_id,
+                            role: "doctor"
+                        }).catch(() => null);
+
+                    if (!doctor) {
+
+                        return res.status(400).json({
+                            success: false,
+                            error:
+                                "assigned_doctor_id does not match a doctor account."
+                        });
+
+                    }
+
+                    assignedDoctorId = doctor._id;
 
                 }
 
@@ -1216,158 +1481,72 @@ app.post(
 
                 try {
 
-                    console.log(
-                        `Visit uploaded: ${visitId} (od: ${odFile ? "yes" : "no"}, os: ${osFile ? "yes" : "no"})`
-                    );
-
-
-                    // -------------------------------------
-                    // Process each uploaded eye
-                    // -------------------------------------
-
-                    // TODO: process sequentially until MATLAB
-                    // concurrent-session support is confirmed on this
-                    // machine -- two simultaneous `matlab -batch`
-                    // processes may not be supported by the current
-                    // license. Can parallelize with Promise.all once
-                    // verified.
-
-                    let odResult = null;
-                    let osResult = null;
-
-                    if (odFile) {
-
-                        const odImageId =
-                            req.eyeUploads.image_od.imageId;
-
-                        odResult =
-                            await processImageForResult(
-                                odFile.path,
-                                odImageId,
-                                req.user.userId,
-                                req.query.mock_quality
-                            );
-
-                        await Result.findOneAndUpdate(
-                            {
-                                image_id: odImageId
-                            },
-                            odResult,
-                            {
-                                new: true,
-                                upsert: true,
-                                runValidators: true,
-                                setDefaultsOnInsert: true
-                            }
-                        );
-
-                    }
-
-                    if (osFile) {
-
-                        const osImageId =
-                            req.eyeUploads.image_os.imageId;
-
-                        osResult =
-                            await processImageForResult(
-                                osFile.path,
-                                osImageId,
-                                req.user.userId,
-                                req.query.mock_quality
-                            );
-
-                        await Result.findOneAndUpdate(
-                            {
-                                image_id: osImageId
-                            },
-                            osResult,
-                            {
-                                new: true,
-                                upsert: true,
-                                runValidators: true,
-                                setDefaultsOnInsert: true
-                            }
-                        );
-
-                    }
-
-
-                    // -------------------------------------
-                    // Save visit in MongoDB
-                    // -------------------------------------
-
-                    const savedVisit =
-                        await Visit.findOneAndUpdate(
-                            {
-                                visit_id: visitId
-                            },
-                            {
-                                visit_id: visitId,
-                                patient_id: patientId,
-                                user_id: req.user.userId,
-                                created_at: new Date(),
-                                od: odResult,
-                                os: osResult
-                            },
-                            {
-                                new: true,
-                                upsert: true,
-                                runValidators: true,
-                                setDefaultsOnInsert: true
-                            }
-                        );
-
-
-                    // -------------------------------------
-                    // Response
-                    // -------------------------------------
-
-                    return res.status(201).json({
-
-                        success: true,
-
-                        message:
-                            "Visit uploaded and processed",
-
-                        visit_id:
-                            visitId,
-
-                        patient_id:
-                            patientId,
-
-                        od:
-                            savedVisit.od,
-
-                        os:
-                            savedVisit.os
-
+                    await Visit.create({
+                        visit_id: visitId,
+                        patient_id: patientId,
+                        user_id: req.user.userId,
+                        assigned_doctor_id: assignedDoctorId,
+                        created_at: new Date(),
+                        od: null,
+                        os: null,
+                        processing: {
+                            status: "processing",
+                            error: null,
+                            started_at: new Date(),
+                            finished_at: null
+                        }
                     });
-
 
                 } catch (error) {
 
                     console.error(
-                        "\nVisit processing error:",
+                        "\nCould not create visit:",
                         error
                     );
 
-
                     return res.status(500).json({
-
                         success: false,
-
-                        error:
-                            "Visit uploaded but processing failed",
-
-                        details:
-                            error.message,
-
-                        visit_id:
-                            visitId
-
+                        error: "Could not save the visit",
+                        visit_id: visitId
                     });
 
                 }
+
+                console.log(
+                    `Visit accepted: ${visitId} (od: ${odFile ? "yes" : "no"}, os: ${osFile ? "yes" : "no"})`
+                );
+
+                // Answer now; the pipeline runs in the background and the
+                // outcome is read back through GET /api/visits.
+                enqueuePipelineJob(() =>
+                    runVisitPipeline({
+                        visitId,
+                        odFile,
+                        osFile,
+                        odImageId: odFile ? req.eyeUploads.image_od.imageId : null,
+                        osImageId: osFile ? req.eyeUploads.image_os.imageId : null,
+                        userId: req.user.userId,
+                        mockQuality: req.query.mock_quality
+                    })
+                );
+
+                return res.status(202).json({
+
+                    success: true,
+
+                    message:
+                        "Visit accepted -- AI analysis is running",
+
+                    visit_id:
+                        visitId,
+
+                    patient_id:
+                        patientId,
+
+                    processing_status:
+                        "processing"
+
+                });
 
             }
         );
@@ -1376,16 +1555,48 @@ app.post(
 );
 
 
+// Visibility rules shared by the visit routes:
+//   technician / admin : every visit
+//   doctor / reviewer  : visits assigned to them, plus unassigned ones
+//   patient            : only their own visits, and full detail only once
+//                        the doctor has finalized the report
+function visitScopeFor(user) {
+
+    if (user.role === "patient") {
+        return {
+            patient_id: user.patientId,
+            "processing.status": { $ne: "failed" }
+        };
+    }
+
+    if (user.role === "doctor" || user.role === "reviewer") {
+        return {
+            $and: [
+                {
+                    $or: [
+                        { assigned_doctor_id: user.userId },
+                        { assigned_doctor_id: null }
+                    ]
+                },
+                // Only finished analyses reach a doctor's queue.
+                { "processing.status": { $nin: ["processing", "failed"] } }
+            ]
+        };
+    }
+
+    return {};
+
+}
+
+const isFinalized = (visit) =>
+    visit.clinical_evaluation?.status === "finalized";
+
+
 // =====================================================
-// List Visits (review queue)
+// List Visits (queues + patient status)
 // Protected by JWT Authentication
 // =====================================================
 
-// Enough per-visit summary data to populate a review queue without a
-// second request per row: patient name (joined manually here, since
-// patient_id is a plain UUID string rather than a Mongoose ref/
-// populate-able ObjectId), each uploaded eye's quality/grade, and a
-// worst_grade for sorting/severity display.
 app.get(
     "/api/visits",
     authMiddleware,
@@ -1393,10 +1604,11 @@ app.get(
 
         try {
 
+            const isPatient = req.user.role === "patient";
+
             const visits =
-                await Visit.find({
-                    user_id: req.user.userId
-                }).sort({ created_at: -1 });
+                await Visit.find(visitScopeFor(req.user))
+                    .sort({ created_at: -1 });
 
             const patientIds = [
                 ...new Set(visits.map((v) => v.patient_id))
@@ -1404,31 +1616,52 @@ app.get(
 
             const patients =
                 await Patient.find({
-                    patient_id: { $in: patientIds },
-                    user_id: req.user.userId
+                    patient_id: { $in: patientIds }
                 });
 
             const patientMap = new Map(
                 patients.map((p) => [p.patient_id, p])
             );
 
+            const doctorIds = [
+                ...new Set(
+                    visits
+                        .map((v) => v.assigned_doctor_id)
+                        .filter(Boolean)
+                        .map(String)
+                )
+            ];
+
+            const doctors =
+                doctorIds.length
+                    ? await User.find({ _id: { $in: doctorIds } }).select("name")
+                    : [];
+
+            const doctorMap = new Map(
+                doctors.map((d) => [String(d._id), d.name])
+            );
+
             const eyeSummary = (eye) => {
-
                 if (!eye) return null;
-
                 return {
                     quality: eye.image_quality?.quality ?? null,
                     grade: eye.classification?.grade ?? null,
-                    grade_name: eye.classification?.grade_name ?? null
+                    grade_name: eye.classification?.grade_name ?? null,
+                    referable:
+                        eye.classification?.referable?.is_referable ?? null
                 };
-
             };
 
             const summaries = visits.map((v) => {
 
                 const patient = patientMap.get(v.patient_id) || null;
-                const od = eyeSummary(v.od);
-                const os = eyeSummary(v.os);
+
+                // A patient must not see raw AI output before the doctor
+                // has reviewed it.
+                const hide = isPatient && !isFinalized(v);
+
+                const od = hide ? null : eyeSummary(v.od);
+                const os = hide ? null : eyeSummary(v.os);
 
                 const grades = [od?.grade, os?.grade].filter(
                     (g) => g !== null && g !== undefined
@@ -1439,7 +1672,19 @@ app.get(
                     patient_id: v.patient_id,
                     patient_name: patient?.name ?? "Unknown",
                     patient_age: patient?.age ?? null,
+                    patient_phone: patient?.phone ?? "",
                     created_at: v.created_at,
+                    assigned_doctor_id: v.assigned_doctor_id
+                        ? String(v.assigned_doctor_id)
+                        : null,
+                    assigned_doctor_name: v.assigned_doctor_id
+                        ? doctorMap.get(String(v.assigned_doctor_id)) ?? null
+                        : null,
+                    has_od: !!v.od,
+                    has_os: !!v.os,
+                    processing_status: v.processing?.status ?? "complete",
+                    processing_error: v.processing?.error ?? null,
+                    processing_started_at: v.processing?.started_at ?? null,
                     od,
                     os,
                     worst_grade: grades.length ? Math.max(...grades) : null,
@@ -1471,6 +1716,54 @@ app.get(
 );
 
 
+// Loads a visit the requester is allowed to open, or sends the error.
+async function loadAccessibleVisit(req, res, visitId) {
+
+    const visit =
+        await Visit.findOne({ visit_id: visitId });
+
+    if (!visit) {
+
+        res.status(404).json({
+            success: false,
+            error: "Visit not found"
+        });
+
+        return null;
+
+    }
+
+    if (req.user.role === "patient") {
+
+        if (visit.patient_id !== req.user.patientId) {
+
+            res.status(404).json({
+                success: false,
+                error: "Visit not found"
+            });
+
+            return null;
+
+        }
+
+        if (!isFinalized(visit)) {
+
+            res.status(403).json({
+                success: false,
+                error: "Your report is not ready yet"
+            });
+
+            return null;
+
+        }
+
+    }
+
+    return visit;
+
+}
+
+
 // =====================================================
 // Get Visit
 // Protected by JWT Authentication
@@ -1483,31 +1776,22 @@ app.get(
 
         try {
 
-            const visit =
-                await Visit.findOne({
-                    visit_id: req.params.visitId,
-                    user_id: req.user.userId
-                }).lean();
+            const found =
+                await loadAccessibleVisit(req, res, req.params.visitId);
 
+            if (!found) return;
 
-            if (!visit) {
-
-                return res.status(404).json({
-                    success: false,
-                    error: "Visit not found"
-                });
-
-            }
+            const visit = found.toObject();
 
             const patient = await Patient.findOne({
-                patient_id: visit.patient_id,
-                user_id: req.user.userId
+                patient_id: visit.patient_id
             });
 
             return res.status(200).json({
                 ...visit,
                 patient_name: patient ? patient.name : "Unknown Patient",
-                patient_age: patient ? patient.age : null
+                patient_age: patient ? patient.age : null,
+                patient_phone: patient ? patient.phone : ""
             });
 
         } catch (err) {
@@ -1516,7 +1800,6 @@ app.get(
                 "Error fetching visit:",
                 err
             );
-
 
             return res.status(500).json({
                 success: false,
@@ -1530,18 +1813,25 @@ app.get(
 
 
 // =====================================================
-// Finalize / Update Visit Clinical Evaluation
+// Finalize / Update Visit Clinical Evaluation (doctors)
 // Protected by JWT Authentication
 // =====================================================
 
 app.patch(
     "/api/visits/:visitId/evaluation",
     authMiddleware,
+    canReview,
     async (req, res) => {
 
         try {
 
-            const { decision, override_grade, doctor_notes } = req.body || {};
+            const {
+                decision,
+                override_grade,
+                doctor_notes,
+                prescription,
+                diet
+            } = req.body || {};
 
             if (!decision || (decision !== "agree" && decision !== "override")) {
 
@@ -1569,8 +1859,7 @@ app.patch(
 
             const visit =
                 await Visit.findOne({
-                    visit_id: req.params.visitId,
-                    user_id: req.user.userId
+                    visit_id: req.params.visitId
                 });
 
             if (!visit) {
@@ -1582,14 +1871,30 @@ app.patch(
 
             }
 
-            // Look up the doctor's email or identifier
-            const doctorIdentifier = req.user?.email || "Dr. Staff Ophthalmologist";
+            // A report that has been pushed to the patient is final.
+            if (visit.clinical_evaluation?.status === "finalized") {
+
+                return res.status(409).json({
+                    success: false,
+                    error: "This report has already been finalized and sent to the patient."
+                });
+
+            }
+
+            // Sign with the doctor's name (falls back to their email).
+            const doctor =
+                await User.findById(req.user.userId).select("name email");
+
+            const doctorIdentifier =
+                doctor?.name || doctor?.email || req.user?.email || "Doctor";
 
             visit.clinical_evaluation = {
                 status: "finalized",
                 decision,
                 override_grade: decision === "override" ? Number(override_grade) : null,
                 doctor_notes: doctor_notes ? String(doctor_notes).trim() : "",
+                prescription: prescription ? String(prescription).trim() : "",
+                diet: diet ? String(diet).trim() : "",
                 finalized_at: new Date(),
                 finalized_by: doctorIdentifier
             };
@@ -1657,7 +1962,6 @@ app.get(
                 assetType
             } = req.params;
 
-
             if (eye !== "od" && eye !== "os") {
 
                 return res.status(404).json({
@@ -1668,30 +1972,13 @@ app.get(
 
             }
 
-
-            // -----------------------------------------
-            // Verify visit belongs to logged-in user
-            // -----------------------------------------
-
+            // Staff: any visit. Patient: own, finalized visits only.
             const visit =
-                await Visit.findOne({
-                    visit_id: visitId,
-                    user_id: req.user.userId
-                });
+                await loadAccessibleVisit(req, res, visitId);
 
-
-            if (!visit) {
-
-                return res.status(404).json({
-                    success: false,
-                    error: "Visit not found"
-                });
-
-            }
-
+            if (!visit) return;
 
             const eyeResult = visit[eye];
-
 
             if (!eyeResult) {
 
@@ -1703,14 +1990,8 @@ app.get(
 
             }
 
-
-            // -----------------------------------------
-            // Get requested asset
-            // -----------------------------------------
-
             const assetPath =
                 getAssetPathForType(eyeResult, assetType);
-
 
             if (!assetPath) {
 
@@ -1722,11 +2003,6 @@ app.get(
 
             }
 
-
-            // -----------------------------------------
-            // Resolve, security-check, and send
-            // -----------------------------------------
-
             return sendAssetFile(res, assetPath);
 
         } catch (error) {
@@ -1735,7 +2011,6 @@ app.get(
                 "Error serving visit AI asset:",
                 error
             );
-
 
             return res.status(500).json({
                 success: false,
@@ -1778,7 +2053,25 @@ const PORT =
 
 
 connectDB()
-    .then(() => {
+    .then(async () => {
+
+        // A restart kills any in-flight background run; don't leave those
+        // visits "processing" forever.
+        const stale = await Visit.updateMany(
+            { "processing.status": "processing" },
+            {
+                $set: {
+                    "processing.status": "failed",
+                    "processing.error":
+                        "The server restarted while this visit was being analysed. Please upload the scans again.",
+                    "processing.finished_at": new Date()
+                }
+            }
+        );
+
+        if (stale.modifiedCount) {
+            console.log(`Marked ${stale.modifiedCount} interrupted visit(s) as failed`);
+        }
 
         app.listen(
             PORT,

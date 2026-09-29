@@ -1,6 +1,14 @@
 # Design System: RetinEx Clinical Diagnostic Instrument
 
-## 1. Aesthetic Philosophy: Clinical-Instrument Minimalism
+> **Superseded.** This "no glassmorphism" clinical-instrument direction
+> was the design language for the earlier single-workstation prototype.
+> The current four-portal build (technician/doctor/patient/admin) has
+> already standardized on a dark glassmorphism system instead — see
+> `documents/DESIGN_SYSTEM.md`, which documents the pattern actually in
+> use across `src/layouts/*Layout.tsx` and `src/pages/**`. Kept here for
+> historical reference only; do not build new UI against this file.
+
+## 1. Aesthetic Philosophy: Clinical-Instrument Minimalism (historical)
 RetinEx is an AI-assisted diabetic retinopathy screening workstation engineered for clinical trustworthiness and diagnostic precision. It reflects the visual discipline of calibrated laboratory devices, surgical patient monitors, and verified clinical diagnostic systems.
 
 Strict aesthetic guardrails:

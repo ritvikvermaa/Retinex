@@ -6,7 +6,7 @@ interface Stat {
   color: string
 }
 
-// Sourced from the RetinEx SIH 2026 project report, Section 1 (Headline
+// Sourced from the Retinex SIH 2026 project report, Section 1 (Headline
 // results) and Section 7 (Consolidated results) — official, held-out
 // test-set figures, reported as-is including where they fall short of target.
 const STATS: Stat[] = [

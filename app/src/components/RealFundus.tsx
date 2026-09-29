@@ -11,6 +11,8 @@ interface Props {
   vesselUrl?: string | null
   lesionUrls?: Partial<Record<string, string | null>>
   selectedLesionKey?: string | null
+  /** 'light' (default) for the light pages; 'dark' for the staff dark theme. */
+  tone?: 'light' | 'dark'
 }
 
 export default function RealFundus({
@@ -20,7 +22,24 @@ export default function RealFundus({
   vesselUrl,
   lesionUrls,
   selectedLesionKey,
+  tone = 'light',
 }: Props) {
+  const dark = tone === 'dark'
+  // Class sets that differ between the light and dark themes.
+  const C = {
+    bar: dark ? 'border-white/10 bg-white/5' : 'border-black/[0.06] bg-black/[0.03]',
+    group: dark ? 'bg-white/5 border-white/10' : 'bg-white border-black/[0.06]',
+    on: dark ? 'bg-emerald-500 text-white' : 'bg-[#6B8F71] text-white',
+    off: dark ? 'text-white/60 hover:text-white hover:bg-white/10' : 'text-[#8A8580] hover:text-[#2B2B28] hover:bg-black/[0.02]',
+    divider: dark ? 'bg-white/15' : 'bg-black/[0.12]',
+    mkOn: dark ? 'border-emerald-400/40 bg-emerald-400/10 text-emerald-300' : 'border-[#6B8F71]/40 bg-[#6B8F71]/10 text-[#6B8F71]',
+    mkOff: dark ? 'border-white/10 bg-white/5 text-white/60 hover:text-white' : 'border-black/[0.06] bg-white text-[#8A8580] hover:text-[#2B2B28]',
+    box: dark ? 'border-white/10 bg-white/5' : 'border-black/[0.06] bg-white',
+    ico: dark ? 'text-white/60 hover:text-white' : 'text-[#8A8580] hover:text-[#2B2B28]',
+    sep: dark ? 'border-white/10' : 'border-black/[0.06]',
+    num: dark ? 'text-white' : 'text-[#2B2B28]',
+    stage: dark ? 'border-white/10' : 'border-black/[0.06]',
+  }
   const [activeLayer, setActiveLayer] = useState<FundusLayer>('overlay')
   const [showMarkers, setShowMarkers] = useState(true)
   const [zoom, setZoom] = useState(1)
@@ -180,16 +199,16 @@ export default function RealFundus({
   return (
     <div className="flex flex-col gap-2.5">
       {/* Precision Controls Toolbar as Compact Cohesive Bar */}
-      <div className="flex flex-wrap items-center gap-2 rounded-[10px] border border-black/[0.06] bg-black/[0.03] p-1.5">
+      <div className={`flex flex-wrap items-center gap-2 rounded-[10px] border ${C.bar} p-1.5`}>
         {/* Layer Selection Segmented Buttons */}
-        <div className="flex flex-wrap items-center gap-0.5 bg-white p-0.5 rounded-[8px] border border-black/[0.06]">
+        <div className={`flex flex-wrap items-center gap-0.5 p-0.5 rounded-[8px] border ${C.group}`}>
           <button
             type="button"
             onClick={() => setActiveLayer('overlay')}
             className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded transition-all duration-150 ${
               activeLayer === 'overlay'
-                ? 'bg-[#6B8F71] text-white'
-                : 'text-[#8A8580] hover:text-[#2B2B28] hover:bg-black/[0.02]'
+                ? C.on
+                : C.off
             }`}
           >
             <Sparkles className="h-3 w-3" />
@@ -201,8 +220,8 @@ export default function RealFundus({
             onClick={() => setActiveLayer('original')}
             className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded transition-all duration-150 ${
               activeLayer === 'original'
-                ? 'bg-[#6B8F71] text-white'
-                : 'text-[#8A8580] hover:text-[#2B2B28] hover:bg-black/[0.02]'
+                ? C.on
+                : C.off
             }`}
           >
             <Eye className="h-3 w-3" />
@@ -215,8 +234,8 @@ export default function RealFundus({
               onClick={() => setActiveLayer('vessels')}
               className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded transition-all duration-150 ${
                 activeLayer === 'vessels'
-                  ? 'bg-[#6B8F71] text-white'
-                : 'text-[#8A8580] hover:text-[#2B2B28] hover:bg-black/[0.02]'
+                  ? C.on
+                : C.off
             }`}
             >
               <Layers className="h-3 w-3" />
@@ -230,8 +249,8 @@ export default function RealFundus({
               onClick={() => setActiveLayer('lesions')}
               className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded transition-all duration-150 ${
                 activeLayer === 'lesions'
-                  ? 'bg-[#6B8F71] text-white'
-                  : 'text-[#8A8580] hover:text-[#2B2B28] hover:bg-black/[0.02]'
+                  ? C.on
+                  : C.off
               }`}
             >
               <Layers className="h-3 w-3" />
@@ -240,7 +259,7 @@ export default function RealFundus({
           )}
         </div>
 
-        <div className="h-4 w-px bg-black/[0.12] mx-0.5 hidden sm:block" />
+        <div className={`h-4 w-px mx-0.5 hidden sm:block ${C.divider}`} />
 
         {/* Anatomical Markers Toggle & Zoom Controls */}
         <div className="flex items-center gap-1.5">
@@ -249,29 +268,29 @@ export default function RealFundus({
             onClick={() => setShowMarkers((m) => !m)}
             className={`px-2.5 py-1 text-xs font-semibold rounded-[8px] border transition-all duration-150 ${
               showMarkers
-                ? 'border-[#6B8F71]/40 bg-[#6B8F71]/10 text-[#6B8F71]'
-                : 'border-black/[0.06] bg-white text-[#8A8580] hover:text-[#2B2B28]'
+                ? C.mkOn
+                : C.mkOff
             }`}
           >
             Markers: {showMarkers ? 'ON' : 'OFF'}
           </button>
 
-          <div className="flex items-center rounded-[8px] border border-black/[0.06] bg-white">
+          <div className={`flex items-center rounded-[8px] border ${C.box}`}>
             <button
               type="button"
               onClick={handleZoomOut}
-              className="p-1 text-[#8A8580] hover:text-[#2B2B28] transition-colors border-r border-black/[0.06]"
+              className={`p-1 transition-colors border-r ${C.ico} ${C.sep}`}
               title="Zoom out"
             >
               <ZoomOut className="h-3 w-3" />
             </button>
-            <span className="px-2 font-mono text-xs font-semibold text-[#2B2B28]">
+            <span className={`px-2 font-mono text-xs font-semibold ${C.num}`}>
               {zoom.toFixed(1)}x
             </span>
             <button
               type="button"
               onClick={handleZoomIn}
-              className="p-1 text-[#8A8580] hover:text-[#2B2B28] transition-colors border-l border-black/[0.06]"
+              className={`p-1 transition-colors border-l ${C.ico} ${C.sep}`}
               title="Zoom in"
             >
               <ZoomIn className="h-3 w-3" />
@@ -282,7 +301,7 @@ export default function RealFundus({
             <button
               type="button"
               onClick={handleResetZoom}
-              className="p-1 text-[#8A8580] hover:text-[#2B2B28] rounded-[8px] border border-black/[0.06] bg-white"
+              className={`p-1 rounded-[8px] border ${C.ico} ${C.box}`}
               title="Reset zoom"
             >
               <RotateCcw className="h-3 w-3" />
@@ -294,7 +313,7 @@ export default function RealFundus({
       {/* Optical Imaging Stage: snug container with photo filling edge-to-edge */}
       <div
         ref={containerRef}
-        className="relative overflow-hidden rounded-[16px] border border-black/[0.06] bg-black flex items-center justify-center h-[460px] w-full max-w-[560px] mx-auto shadow-card"
+        className={`relative overflow-hidden rounded-[16px] border ${C.stage} bg-black flex items-center justify-center h-[460px] w-full max-w-[560px] mx-auto shadow-card`}
       >
         {currentImageUrl ? (
           <div

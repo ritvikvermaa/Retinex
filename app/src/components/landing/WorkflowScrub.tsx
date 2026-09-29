@@ -14,7 +14,7 @@ interface Card {
   image: string
 }
 
-// Sourced from the RetinEx SIH 2026 project report, Sections 3, 5, 6, and 9 —
+// Sourced from the Retinex SIH 2026 project report, Sections 3, 5, 6, and 9 —
 // real components and their actual, current status, not an idealized product.
 const CARDS: Card[] = [
   {

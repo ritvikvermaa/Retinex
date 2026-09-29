@@ -17,7 +17,8 @@ const PatientSchema = new Schema(
             index: true,
         },
 
-        // The doctor who added this patient.
+        // The staff member (technician/doctor) who registered this patient.
+        // Access is clinic-wide -- this is provenance, not an ownership filter.
         user_id: {
             type: Schema.Types.ObjectId,
             ref: "User",
@@ -34,6 +35,28 @@ const PatientSchema = new Schema(
         age: {
             type: Number,
             required: true,
+        },
+
+        // Digits only (10-digit Indian mobile, no country code). Patients
+        // sign in with this number; not required so patients created
+        // before this field existed remain valid.
+        phone: {
+            type: String,
+            trim: true,
+            default: "",
+            index: true,
+        },
+
+        gender: {
+            type: String,
+            enum: ["male", "female", "other", ""],
+            default: "",
+        },
+
+        // null = not recorded.
+        diabetic_history: {
+            type: Boolean,
+            default: null,
         },
 
         created_at: {

@@ -29,7 +29,7 @@ export default function Login() {
   return (
     <div className="relative grid min-h-screen place-items-center px-4 font-sans text-[#0F172A]">
       <div className="w-full max-w-md my-8">
-        {/* RetinEx Wordmark */}
+        {/* Retinex Wordmark */}
         <div className="mb-8 text-center">
           <h1 className="font-heading text-3xl font-semibold tracking-tight text-[#0F172A]">
             Retinex
@@ -59,6 +59,7 @@ export default function Login() {
               </label>
               <input
                 id="email"
+                autoFocus
                 type="email"
                 className="clinical-input font-sans text-xs"
                 value={email}

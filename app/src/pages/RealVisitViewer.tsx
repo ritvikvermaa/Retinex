@@ -755,7 +755,7 @@ function ClinicalReportModal({
         <div className="flex items-center justify-between border-b border-[#0F172A]/[0.06] bg-[#0F172A]/[0.025] px-6 py-3.5 print:hidden">
           <div className="flex items-center gap-2 text-xs text-[#0F172A]">
             <FileText className="h-4 w-4 text-[#EA6C53]" />
-            <span className="font-heading font-semibold text-sm">RetinEx Clinical Examination Report</span>
+            <span className="font-heading font-semibold text-sm">Retinex Clinical Examination Report</span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -781,7 +781,7 @@ function ClinicalReportModal({
             <div>
               <div className="flex items-center gap-2.5">
                 <span className="font-heading text-2xl font-bold tracking-tight text-[#0F172A]">
-                  RetinEx
+                  Retinex
                 </span>
                 <span className="font-mono text-xs text-[#64748B]">
                   Ophthalmic Clinical Examination Report

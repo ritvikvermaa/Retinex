@@ -82,12 +82,16 @@ export interface RealClinicalEvaluation {
   decision: 'agree' | 'override' | null
   override_grade: number | null
   doctor_notes: string
+  prescription?: string
+  diet?: string
   finalized_at: string | null
   finalized_by: string | null
 }
 
 export interface RealVisit {
   visit_id: string
+  assigned_doctor_id?: string | null
+  patient_phone?: string
   patient_id?: string
   patient_name?: string
   patient_age?: number | null
@@ -102,14 +106,32 @@ export interface RealVisitUploadResponse {
   message: string
   visit_id: string
   patient_id: string
-  od: RealResult | null
-  os: RealResult | null
+  /** The upload is accepted immediately and analysed in the background; poll GET /api/visits. */
+  processing_status?: 'processing'
+  od?: RealResult | null
+  os?: RealResult | null
 }
 
 export interface RealPatient {
   patient_id: string
   name: string
   age: number
+  phone?: string
+  gender?: 'male' | 'female' | 'other' | ''
+  diabetic_history?: boolean | null
+  created_at?: string
+}
+
+export interface RealDoctor {
+  id: string
+  name: string
+}
+
+export interface RealEyeSummary {
+  quality: string | null
+  grade: number | null
+  grade_name: string | null
+  referable?: boolean | null
 }
 
 export interface RealVisitSummary {
@@ -117,9 +139,18 @@ export interface RealVisitSummary {
   patient_id: string
   patient_name: string
   patient_age: number | null
+  patient_phone?: string
+  assigned_doctor_id?: string | null
+  assigned_doctor_name?: string | null
+  has_od?: boolean
+  has_os?: boolean
+  /** Server-side state of the AI run: processing -> complete | failed. */
+  processing_status?: 'processing' | 'complete' | 'failed'
+  processing_error?: string | null
+  processing_started_at?: string | null
   created_at: string
-  od: { quality: string; grade: number | null; grade_name: string | null } | null
-  os: { quality: string; grade: number | null; grade_name: string | null } | null
+  od: RealEyeSummary | null
+  os: RealEyeSummary | null
   worst_grade: number | null
   clinical_evaluation?: RealClinicalEvaluation | null
 }
@@ -173,11 +204,13 @@ export async function uploadVisit(
   osFile: File | null,
   token: string,
   patientId: string,
+  assignedDoctorId?: string | null,
 ): Promise<RealVisitUploadResponse> {
   const form = new FormData()
   if (odFile) form.append('image_od', odFile)
   if (osFile) form.append('image_os', osFile)
   form.append('patient_id', patientId)
+  if (assignedDoctorId) form.append('assigned_doctor_id', assignedDoctorId)
 
   const res = await fetch(`${BASE}/api/visits`, {
     method: 'POST',
@@ -186,16 +219,29 @@ export async function uploadVisit(
   })
   const data = await res.json()
   if (!res.ok || !data.success) {
-    throw new Error(data.details ?? data.error ?? `Visit upload failed (${res.status})`)
+    // `details` is the raw pipeline traceback -- useful in the console, not
+    // something to put in front of a technician.
+    if (data.details) console.error('Visit processing failed:', data.details)
+    throw new Error(
+      data.details
+        ? 'The AI analysis could not be completed for these images. Please try again, and contact support if it keeps failing.'
+        : (data.error ?? `Visit upload failed (${res.status})`),
+    )
   }
   return data as RealVisitUploadResponse
 }
 
-export async function createPatient(name: string, age: number, token: string): Promise<RealPatient> {
+export async function createPatient(
+  name: string,
+  age: number,
+  token: string,
+  phone?: string,
+  extra?: { gender?: string; diabetic_history?: boolean | null },
+): Promise<RealPatient> {
   const res = await fetch(`${BASE}/api/patients`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
-    body: JSON.stringify({ name, age }),
+    body: JSON.stringify({ name, age, phone, ...extra }),
   })
   const data = await res.json()
   if (!res.ok || !data.success) {
@@ -316,6 +362,8 @@ export async function saveVisitEvaluation(
     decision: 'agree' | 'override'
     override_grade?: number | null
     doctor_notes?: string
+    prescription?: string
+    diet?: string
   },
   token: string,
 ): Promise<{ success: boolean; message: string; clinical_evaluation: RealClinicalEvaluation }> {
@@ -329,4 +377,66 @@ export async function saveVisitEvaluation(
     throw new Error(data.error ?? `Saving evaluation failed (${res.status})`)
   }
   return data
+}
+
+
+// ---------------------------------------------------------------------
+// Multi-role workflow additions
+// ---------------------------------------------------------------------
+
+async function jsonOrThrow<T>(res: Response, fallback: string): Promise<T> {
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok || data.success === false) {
+    throw new Error(data.message ?? data.error ?? `${fallback} (${res.status})`)
+  }
+  return data as T
+}
+
+/** Patient sign-in by phone. DEMO: the backend does not verify an OTP yet. */
+export async function loginPatientApi(phone: string) {
+  const res = await fetch(`${BASE}/api/auth/patient/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone }),
+  })
+  return jsonOrThrow<{ success: true; token: string; user: { id: string; name: string; role: 'patient' } }>(
+    res,
+    'Patient login failed',
+  )
+}
+
+export async function listPatients(token: string): Promise<RealPatient[]> {
+  const res = await fetch(`${BASE}/api/patients`, { headers: authHeaders(token) })
+  const data = await jsonOrThrow<{ patients: RealPatient[] }>(res, 'Fetching patients failed')
+  return data.patients
+}
+
+export async function getMyPatient(token: string): Promise<RealPatient> {
+  const res = await fetch(`${BASE}/api/patients/me`, { headers: authHeaders(token) })
+  const data = await jsonOrThrow<{ patient: RealPatient }>(res, 'Fetching your record failed')
+  return data.patient
+}
+
+export async function listDoctors(token: string): Promise<RealDoctor[]> {
+  const res = await fetch(`${BASE}/api/doctors`, { headers: authHeaders(token) })
+  const data = await jsonOrThrow<{ doctors: RealDoctor[] }>(res, 'Fetching doctors failed')
+  return data.doctors
+}
+
+export async function updateProfileApi(fields: { name?: string; email?: string }, token: string) {
+  const res = await fetch(`${BASE}/api/auth/me`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+    body: JSON.stringify(fields),
+  })
+  return jsonOrThrow<{ user: { id: string; name: string; email: string; role: string } }>(res, 'Saving profile failed')
+}
+
+export async function changePasswordApi(currentPassword: string, newPassword: string, token: string) {
+  const res = await fetch(`${BASE}/api/auth/change-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+    body: JSON.stringify({ currentPassword, newPassword }),
+  })
+  return jsonOrThrow<{ message: string }>(res, 'Changing password failed')
 }
