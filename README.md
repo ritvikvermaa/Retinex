@@ -87,10 +87,9 @@ Retinex/
 ├── MATLAB/
 │   ├── code/            quality metrics, enhancement, optic disc/fovea localization
 │   └── mock/            mock MATLAB result for development without MATLAB
-├── RetinEx-Model/
-│   ├── src/             training, evaluation, Grad-CAM, calibration, inference
-│   └── runs/            trained checkpoints (classifier, lesion U-Net, vessel U-Net)
-└── documents/           PRD, API routes, DB schema, design system, user flows, roadmap
+└── RetinEx-Model/
+    ├── src/             training, evaluation, Grad-CAM, calibration, inference
+    └── runs/            trained checkpoints (classifier, lesion U-Net, vessel U-Net)
 ```
 
 ---
@@ -181,7 +180,7 @@ All routes except login and `/health` need `Authorization: Bearer <token>`.
 | `GET` | `/api/visits/:visitId/assets/:eye/:assetType` | authenticated | PNG assets: `gradcam_heatmap`, `gradcam_overlay`, `microaneurysms`, `haemorrhages`, `hard_exudates`, `soft_exudates`, `vessels` |
 | `GET` | `/health` | public | Health check |
 
-The legacy single-image routes (`POST /api/images`, `GET /api/results/:imageId`) still work but the frontend no longer uses them. See [`documents/API_ROUTES.md`](documents/API_ROUTES.md) for details.
+The legacy single-image routes (`POST /api/images`, `GET /api/results/:imageId`) still work but the frontend no longer uses them.
 
 ---
 
@@ -213,7 +212,3 @@ Datasets (e.g. IDRiD) are not included in this repo. Download them separately.
 - The MATLAB quality thresholds (`makeQualityDecision.m`) are development values, not clinically validated ones.
 - The admin dashboards use hard-coded demo data (`app/src/pages/admin/adminMockData.ts`) until admin endpoints exist.
 - Eyes in a visit are processed one after another because concurrent MATLAB sessions haven't been tested.
-
-## Documentation
-
-More detail is in [`documents/`](documents/): [PRD](documents/PRD.md), [features](documents/FEATURES.md), [user flow](documents/USER_FLOW.md), [database schema](documents/DATABASE_SCHEMA.md), [API routes](documents/API_ROUTES.md) and [roadmap](documents/ROADMAP.md).

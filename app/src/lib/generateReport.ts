@@ -3,9 +3,8 @@ import type { WorkflowPatient } from '../context/WorkflowContext'
 import { fetchVisitAssetUrl } from '../api/realApi'
 
 /**
- * Client-side report generation -- matches this project's documented
- * design (documents/API_ROUTES.md: "Report generation is client-side
- * only... no report-generation endpoint"). Text comes from the doctor's
+ * Client-side report generation -- there is no report-generation
+ * endpoint on the backend. Text comes from the doctor's
  * finalized evaluation; the imaging strip embeds the real fundus photos
  * and Grad-CAM heatmaps fetched (authenticated) from the visit's assets.
  */

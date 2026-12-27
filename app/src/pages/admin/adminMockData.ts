@@ -1,6 +1,5 @@
 // BACKEND: every export in this file is hardcoded demo data standing in
-// for the admin endpoints described in documents/API_ROUTES.md's "Admin
-// endpoints" gap. Kept in one module so every admin page (Overview,
+// for admin endpoints that the backend does not have yet. Kept in one module so every admin page (Overview,
 // Staff, Insights, Activity) reads consistent numbers instead of each
 // page hardcoding its own -- once real endpoints exist, this file is
 // what gets replaced with fetch calls.
