@@ -17,7 +17,7 @@ to see WHY MA dice is ~0 before deciding what (if anything) to fix.
 
 Run (from the src/ folder):
   python inspect_lesion_predictions.py --checkpoint runs\\lesion_unet\\best.pt ^
-      --data-dir "D:\\SIH\\Model" --num-images 4 --out-dir runs\\lesion_inspect
+      --data-dir "path\\to\\RetinEx-Model" --num-images 4 --out-dir runs\\lesion_inspect
 """
 import os
 import argparse

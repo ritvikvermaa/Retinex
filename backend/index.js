@@ -80,31 +80,31 @@ app.use("/api/auth", authRoutes);
 // AI project folder
 const AI_PROJECT_DIR =
     process.env.AI_PROJECT_DIR ||
-    "C:/Users/LENOVO/data";
+    path.join(__dirname, "..", "RetinEx-Model");
 
 
 // Python executable
 const AI_PYTHON =
     process.env.AI_PYTHON ||
-    "C:/Users/LENOVO/data/.venv/Scripts/python.exe";
+    "python";
 
 
 // AI inference script
 const AI_SCRIPT =
     process.env.AI_SCRIPT ||
-    "C:/Users/LENOVO/data/run_inference_pipeline.py";
+    path.join(AI_PROJECT_DIR, "src", "run_inference_pipeline.py");
 
 
 // AI checkpoints directory
 const AI_CHECKPOINTS_DIR =
     process.env.AI_CHECKPOINTS_DIR ||
-    "C:/Users/LENOVO/data/src/runs";
+    path.join(AI_PROJECT_DIR, "runs");
 
 
 // AI output directory
 const AI_OUTPUT_DIR =
     process.env.AI_OUTPUT_DIR ||
-    "C:/Users/LENOVO/data/src/runs/pipeline_test";
+    path.join(__dirname, "ai_outputs");
 
 
 // MATLAB code directory (holds runRetinExJSON.m)

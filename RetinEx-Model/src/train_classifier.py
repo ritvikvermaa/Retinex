@@ -7,7 +7,7 @@ idrid_dataset.py). The official IDRiD test split is never loaded here; run
 evaluate.py separately, once, after training is finished, for final numbers.
 
 Run (from the src/ folder, or with src/ on PYTHONPATH):
-  python train_classifier.py --data-dir "D:\\SIH\\Model" --backbone efficientnet_b0 \
+  python train_classifier.py --data-dir "path\\to\\RetinEx-Model" --backbone efficientnet_b0 \
       --epochs 40 --batch-size 16 --out-dir runs/classifier
 """
 import os

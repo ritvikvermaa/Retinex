@@ -26,7 +26,7 @@ use the "val"/"trainval_train" splits either, since those are just one more
 single 80/20 split.
 
 Run (from the src/ folder, or with src/ on PYTHONPATH):
-  python train_classifier_kfold.py --data-dir "D:\\SIH\\Model" \\
+  python train_classifier_kfold.py --data-dir "path\\to\\RetinEx-Model" \\
       --backbone efficientnet_b0 --n-folds 5 --epochs 40 --batch-size 16 \\
       --out-dir runs/classifier_kfold
 """

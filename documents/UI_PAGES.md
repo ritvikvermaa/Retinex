@@ -66,6 +66,6 @@ paths below are exactly as registered in `app/src/App.tsx`.
 ## Legacy / demo-only pages (not part of the current role flow)
 `Dashboard.tsx`, `Login.tsx`, and `RealVisitViewer.tsx` at the top level
 of `src/pages/` predate the four-portal structure and are not routed in
-the current `App.tsx`. Kept for reference against `FRONTEND_API_CONTRACT.md`
+the current `App.tsx`. Kept for reference
 (they're the pages that were actually exercised against the real
 backend); not part of the UI to revamp.

@@ -22,7 +22,7 @@ and `UI_PAGES.md` for the full page/route map.
 ## Architecture
 - **Frontend**: React + Vite + TypeScript (`app/`), React Router with one
   layout per role (`src/layouts/*Layout.tsx`), Tailwind CSS with a
-  glassmorphism design system (`src/index.css`, `documents/DESIGN_SYSTEM.md`).
+  glassmorphism design system (`src/index.css`).
 - **Backend**: Node.js/Express (`backend/`) with MongoDB (Mongoose) and
   JWT bearer-token auth. Currently implements upload, AI-pipeline
   orchestration, and doctor-facing patient/visit CRUD — **not yet** the
@@ -36,8 +36,8 @@ and `UI_PAGES.md` for the full page/route map.
   reject) plus optic disc and fovea coordinates.
 - **AI Inference**: Python pipeline (`RetinEx-Model/`) — DR severity
   classification, Grad-CAM, lesion segmentation (4 channels), vessel
-  segmentation. Real and working; see `FRONTEND_API_CONTRACT.md` for the
-  exact response shape captured from a live run.
+  segmentation. Real and working; see `API_ROUTES.md` for the
+  routes that expose it.
 - **Database**: MongoDB — `User`, `Patient`, `Visit` (embeds one `Result`
   per eye), `Result`. See `DATABASE_SCHEMA.md`.
 

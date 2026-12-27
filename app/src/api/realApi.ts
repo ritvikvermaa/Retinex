@@ -2,7 +2,7 @@
  * Real backend API calls — separate from `client.ts`'s mock API, which
  * stays untouched and keeps powering the existing Landing/Dashboard/
  * DiagnosticViewer demo flow. This file talks to the actual
- * backend/index.js server documented in documents/FRONTEND_API_CONTRACT.md.
+ * backend/index.js server documented in documents/API_ROUTES.md.
  */
 
 const BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:3000'

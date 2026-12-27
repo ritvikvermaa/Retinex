@@ -6,8 +6,8 @@ import { setToken } from '../lib/auth'
 
 export default function Login() {
   const navigate = useNavigate()
-  const [email, setEmail] = useState('doctor@retinex.com')
-  const [password, setPassword] = useState('RetinEx@2026')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 

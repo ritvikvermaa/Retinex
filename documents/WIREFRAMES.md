@@ -85,8 +85,8 @@
 
 ## Legacy: single-workstation dashboard (superseded)
 These describe the earlier no-login, single-shared-workstation design.
-Kept for reference against `FRONTEND_API_CONTRACT.md`'s captured
-responses; not the current UI.
+Kept for reference only;
+not the current UI.
 
 ### Dashboard Layout
 ```text

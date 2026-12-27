@@ -1,7 +1,7 @@
 """
 PyTorch Dataset for IDRiD Disease Grading (DR severity classification).
 
-ACTUAL layout on disk (project root = D:\\SIH\\Model):
+ACTUAL layout on disk (project root = path\\to\\RetinEx-Model):
 
   Dataset\\archive\\B. Disease Grading\\B. Disease Grading\\1. Original Images\\a. Training Set\\IDRiD_001.jpg ...
   Dataset\\archive\\B. Disease Grading\\B. Disease Grading\\1. Original Images\\b. Testing Set\\IDRiD_055.jpg ...
@@ -37,7 +37,7 @@ from torch.utils.data import Dataset
 IMG_EXT_CANDIDATES = [".jpg", ".jpeg", ".png"]
 
 # ---------------------------------------------------------------------------
-# Default paths, matching your actual folder structure under D:\SIH\Model
+# Default paths, relative to the project root, e.g. path\to\RetinEx-Model
 # ---------------------------------------------------------------------------
 _GRADING_ROOT = os.path.join(
     "Dataset", "archive", "B. Disease Grading", "B. Disease Grading"
@@ -56,7 +56,7 @@ class IDRiDGradingDataset(Dataset):
     def __init__(self, data_dir, split="train", img_size=380, augment=False,
                  referable_threshold=2, val_fraction=0.2, val_seed=42):
         """
-        data_dir: your project root, e.g. r"D:\\SIH\\Model"
+        data_dir: your project root, e.g. r"path\\to\\RetinEx-Model"
         split: one of "train", "val", "trainval_train", "test"
         val_fraction: fraction of the TRAINING csv to hold out as validation,
                       done with a per-class (stratified) split so rare grades
@@ -84,7 +84,7 @@ class IDRiDGradingDataset(Dataset):
             raise FileNotFoundError(
                 f"Could not find labels CSV at:\n  {csv_path}\n"
                 f"Check that data_dir (currently {data_dir!r}) is your project root "
-                f"(e.g. r'D:\\SIH\\Model'), and that the Dataset folder hasn't moved."
+                f"(e.g. r'path\\to\\RetinEx-Model'), and that the Dataset folder hasn't moved."
             )
         if not os.path.isdir(self.image_dir):
             raise FileNotFoundError(

@@ -2,7 +2,7 @@
 PyTorch Dataset for IDRiD lesion segmentation (Microaneurysms, Haemorrhages,
 Hard Exudates, Soft Exudates).
 
-ACTUAL layout on disk (project root = D:\\SIH\\Model):
+ACTUAL layout on disk (project root = path\\to\\RetinEx-Model):
 
   Dataset\\archive\\A. Segmentation\\A. Segmentation\\1. Original Images\\a. Training Set\\IDRiD_01.jpg ...
   Dataset\\archive\\A. Segmentation\\A. Segmentation\\2. All Segmentation Groundtruths\\a. Training Set\\
@@ -58,7 +58,7 @@ class IDRiDLesionDataset(Dataset):
     def __init__(self, data_dir, image_ids, img_size=512, augment=False,
                  image_dir=None, mask_root=None):
         """
-        data_dir: project root, e.g. r"D:\\SIH\\Model"
+        data_dir: project root, e.g. r"path\\to\\RetinEx-Model"
         image_ids: list of image IDs to include, e.g. ["IDRiD_01", "IDRiD_02", ...].
                    Callers are responsible for computing the train/val split
                    ONCE (see split_image_ids below) and passing the right

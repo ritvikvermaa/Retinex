@@ -41,20 +41,23 @@ from model import DRClassifier
 # CONFIG
 # ============================================================
 
-CHECKPOINT = r"D:\SIH\Model\src\runs\classifier\best.pt"
+# Project root (the RetinEx-Model folder). Paths below are relative to it.
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+CHECKPOINT = PROJECT_ROOT + r"\src\runs\classifier\best.pt"
 
 IMAGE_DIR = (
-    r"D:\SIH\Model\Dataset\archive\B. Disease Grading"
+    PROJECT_ROOT + r"\Dataset\archive\B. Disease Grading"
     r"\B. Disease Grading\1. Original Images\b. Testing Set"
 )
 
 MASK_ROOT = (
-    r"D:\SIH\Model\Dataset\archive\A. Segmentation"
+    PROJECT_ROOT + r"\Dataset\archive\A. Segmentation"
     r"\A. Segmentation\2. All Segmentation Groundtruths"
     r"\b. Testing Set"
 )
 
-OUTPUT_DIR = r"D:\SIH\Model\src\runs\gradcam_lesion_eval_batch"
+OUTPUT_DIR = PROJECT_ROOT + r"\src\runs\gradcam_lesion_eval_batch"
 
 IMG_SIZE = 380
 CAM_THRESHOLD = 0.5

@@ -13,7 +13,7 @@ excludes missing masks from the loss rather than treating them as confirmed
 background.
 
 Run (from the src/ folder):
-  python train_lesion_seg.py --data-dir "D:\\SIH\\Model" --epochs 60 \
+  python train_lesion_seg.py --data-dir "path\\to\\RetinEx-Model" --epochs 60 \
       --batch-size 4 --img-size 512 --out-dir runs\\lesion_unet
 """
 import os

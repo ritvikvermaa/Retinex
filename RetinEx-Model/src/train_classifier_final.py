@@ -25,7 +25,7 @@ afterward, for final numbers -- it needs no changes, since the checkpoint
 saved here uses the same 'val_referable_threshold' key it already expects.
 
 Run (from the src/ folder, or with src/ on PYTHONPATH):
-  python train_classifier_final.py --data-dir "D:\\SIH\\Model" \\
+  python train_classifier_final.py --data-dir "path\\to\\RetinEx-Model" \\
       --backbone efficientnet_b0 --epochs 40 --batch-size 16 \\
       --out-dir runs/classifier_final
 """

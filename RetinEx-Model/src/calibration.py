@@ -8,7 +8,7 @@ Temperature is fit on the VALIDATION split (never the test split), matching
 train_classifier.py. Run this after training, before evaluate.py.
 
 Run (from the src/ folder, or with src/ on PYTHONPATH):
-  python calibration.py --checkpoint runs/classifier/best.pt --data-dir "D:\\SIH\\Model"
+  python calibration.py --checkpoint runs/classifier/best.pt --data-dir "path\\to\\RetinEx-Model"
 """
 import os
 import argparse

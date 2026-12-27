@@ -40,7 +40,7 @@ export default function ClosingCTA() {
           measured — not marketed.
         </h2>
         <p className="reveal mt-6 max-w-xl text-white/70">
-          Retinex is a Smart India Hackathon 2026 prototype. Explore the screening workstation it's built around.
+          Retinex is a research prototype. Explore the screening workstation it's built around.
         </p>
         <button
           onClick={() => navigate('/dashboard')}

@@ -7,7 +7,7 @@ import fundusExudatesA from '../../assets/fundus/fundus-exudates-a.jpg'
 import fundusLesionsA from '../../assets/fundus/fundus-lesions-a.jpg'
 import fundusLesionsB from '../../assets/fundus/fundus-lesions-b.jpg'
 
-// Validation Dice per segmentation channel, from the Retinex SIH 2026 report,
+// Validation Dice per segmentation channel, from the Retinex project report,
 // Section 7.2 — reported per channel rather than averaged into one number,
 // matching the report's own "dice_unreliable" flag in the shared schema.
 const CHANNELS: { label: string; dice: number; backgroundColor: string; image: string }[] = [

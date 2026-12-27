@@ -7,7 +7,7 @@ interface Role {
   description: string
 }
 
-// Sourced from the Retinex SIH 2026 project report, Section 3.1 (Team
+// Sourced from the Retinex project report, Section 3.1 (Team
 // responsibilities).
 const ROLES: Role[] = [
   {
